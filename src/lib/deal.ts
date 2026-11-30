@@ -64,18 +64,21 @@ export const commitments: Commitment[] = [
     id: "vc",
     role: { fr: "Fonds de capital-risque", en: "Venture capital fund" },
     // 300 K€ pondérés à 75 % depuis le 25/10/2026 (Julien) ; 200 K€ à 50 %
-    // auparavant.
+    // auparavant. Passé de « en discussion » à soft commitment le 30/11/2026
+    // (Julien), pondération inchangée.
     gross: 300_000,
     weight: 0.75,
-    status: "discussion",
+    status: "soft",
   },
   {
     id: "institutionnel",
     role: { fr: "Acteur institutionnel", en: "Institutional investor" },
-    // Pondéré à 75 % depuis le 25/10/2026 (Julien), 50 % auparavant.
+    // Pondéré à 75 % depuis le 25/10/2026 (Julien), 50 % auparavant. Passé de
+    // « en discussion » à soft commitment le 30/11/2026 (Julien), pondération
+    // inchangée.
     gross: 300_000,
     weight: 0.75,
-    status: "discussion",
+    status: "soft",
   },
   {
     id: "business-angel",
