@@ -49,7 +49,7 @@ const copy = {
     whoTitle: "Qui est-ce que nous cherchons ?",
     whoLead:
       "De la smart money et des investisseurs familiers de la dette privée on-chain et des fintechs. Plus particulièrement des personnes qui ont une sensibilité pour l'impact et pour l'Afrique.",
-    whoProfiles: ["Généralistes", "Spécialistes fintech", "Spécialistes blockchain", "Spécialistes impact"],
+    whoProfiles: ["Généralistes", "Spécialistes fintech", "Spécialistes blockchain", "Spécialistes Afrique"],
 
     exitLabel: "Horizons de sortie",
     exitLead:
@@ -97,7 +97,7 @@ const copy = {
     whoTitle: "Who are we looking for?",
     whoLead:
       "Smart money and investors familiar with on-chain private debt and fintech. More specifically, people with a sensibility for impact and for Africa.",
-    whoProfiles: ["Generalists", "Fintech specialists", "Blockchain specialists", "Impact specialists"],
+    whoProfiles: ["Generalists", "Fintech specialists", "Blockchain specialists", "Africa specialists"],
 
     exitLabel: "Exit horizons",
     exitLead:

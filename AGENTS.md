@@ -246,6 +246,18 @@ compte en généralisant l'en-tête à toutes les fiches.
   ne rend que le cadre. La fiche fige encore la hauteur de l'en-tête d'étape et
   de la légende du graphique sur l'étape la plus longue, pour que le graphique
   ne bouge pas d'une étape à l'autre.
+- Business plan (« Revenus, cash et runway », brouillon visible en démo) : ses
+  chiffres ne sont **pas dans le dépôt** non plus. Ils vivent dans
+  `app_settings`, clé `business_plan` ; `calc.ts` recalcule tout ce que la fiche
+  affiche. Copie de travail : `.private/business_plan.json` (ignorée par git,
+  lue en priorité par `next dev`), synchronisée par `node
+  scripts/business-plan.mjs pull | push | status` ; `push` met la fiche en ligne
+  aussitôt. Depuis le 02/12/2026, ces chiffres sont des estimations de l'équipe
+  posées en séance, plus le fichier Excel de septembre : revenus, dépenses et
+  trésorerie doivent rester cohérents entre eux (la trésorerie encaisse aux
+  échéances de coupons, tous les six mois). Un champ nouveau dans les données
+  demande le code qui le lit : pousser le code, attendre le déploiement, puis
+  `push` des données. La section « Où est le risque » est masquée (`SHOW_RISK`).
 - `divide-y` de Tailwind 4 pose le filet **sous** chaque ligne, plus au-dessus :
   pour le retirer entre deux lignes, c'est `!border-b-0` sur la première.
 

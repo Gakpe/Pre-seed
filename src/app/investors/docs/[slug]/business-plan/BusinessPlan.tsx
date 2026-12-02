@@ -11,8 +11,6 @@ import {
   horizonMonths,
   inProgress,
   leverBreakdown,
-  netRevenue,
-  operatingLeverage,
   pipeline,
   pnlByYear,
   revenueByStrategy,
@@ -48,12 +46,14 @@ const BUCKETS_EN: Record<string, string> = {
   "Autres (projets, refinancement, sponsoring)": "Other (projects, refinancing, sponsoring)",
   "Coupons versés aux porteurs": "Coupons paid to bondholders",
   "Risque et partage de performance": "Risk and performance sharing",
+  Revenus: "Revenue",
   Distribution: "Distribution",
   Tech: "Tech",
   "Équipe et frais généraux": "Team and overheads",
 };
 
 const FAMILY: Record<string, { fr: string; en: string }> = {
+  "Private debt and PPP fund": { fr: "Dette privée et PPP", en: "Private debt and PPP" },
   "Eastern Africa - SMEs strategies": { fr: "Afrique de l'Est, PME", en: "Eastern Africa, SMEs" },
   "Western Africa - SMEs strategies": { fr: "Afrique de l'Ouest, PME", en: "Western Africa, SMEs" },
   "Eastern Africa - Startups strategies": { fr: "Afrique de l'Est, startups", en: "Eastern Africa, startups" },
@@ -64,19 +64,17 @@ const AXIS_EN: Record<string, string> = { Temps: "Time", Volume: "Volume", Quali
 
 const copy = {
   fr: {
-    kicker: "Minah SAS, business plan 2026-2028, scénario Best Case",
+    kicker: "Minah SAS, business plan 2026-2028",
     f1Label: "En cours",
     f1Title: "Kupanda 1 se finalise, Kupanda 2 arrive",
     f1Body: (k1: string, k2: string) =>
-      `Kupanda 1 (${k1}) en finalisation, Kupanda 2 (${k2}) en bonne partie levé d'ici fin 2026.`,
-    f2Label: "Ce que ça verrouille",
-    f2Title: "de revenu net 2027, sécurisé avant fin 2026",
-    f2Body: (k1: string, k2: string) =>
-      `Kupanda 1 apporte ${k1} de revenu net en 2027 ; il suffit de lever ${k2} sur Kupanda 2 pour dépasser le million.`,
-    f3Label: "Levier opérationnel",
-    f3Title: "de coûts tech et équipe rapportés au volume émis en 2027",
-    f3Body: (vol: string, fixed: string, fixed2: string, cum: string) =>
-      `${vol} émis sur la plateforme en 2027 pour ${fixed} de coûts tech et équipe. En 2028, ces coûts baissent (${fixed2}) quand le volume émis atteint ${cum} : la croissance ne multiplie pas les équipes.`,
+      `Kupanda 1 (${k1}) en finalisation, Kupanda 2 (${k2}) en cours de levée.`,
+    f2Label: "Kupanda 1",
+    f2Title: "de revenu sécurisé",
+    f2Body: "Sécurisé sur Kupanda 1, pas encore reçu.",
+    f3Label: "Revenu 2027",
+    f3Title: "en cours de confirmation",
+    f3Body: (target: string) => `Objectif\u00a0: valider ${target} de revenu 2027 avant la fin du premier trimestre 2027.`,
     netDef:
       "Revenu net d'une stratégie : intérêts encaissés et frais de transaction, moins les coupons versés aux porteurs, avant coût du risque, partage de performance et distribution.",
     raised: "Montant levé",
@@ -94,6 +92,7 @@ const copy = {
       `${amount} levés sur Kupanda 1 et 2, qui portent ${net} de revenu net en 2027.`,
     s2: "Ce qui arrive",
     s3: "Revenus et dépenses en un coup d'œil",
+    known: { received: "Revenu réalisé.", secured: "Revenus sécurisés, pas encore reçus." },
     s4: "Cash burn, runway et accélération",
     sTech: "Ce que la tech change",
     techSectionLead:
@@ -104,23 +103,29 @@ const copy = {
       { key: "api_channels", label: "canaux de distribution branchés par API", unit: (v: string) => v },
       { key: "onchain_share", label: "des flux réglés on-chain", unit: (v: string) => `${v}\u00a0%` },
     ],
-    placeholderNote: "Surligné en jaune : chiffre à renseigner, absent du BP.",
     unlocks: "Ce que ça débloque",
     open: "Déplier",
     close: "Replier",
     inProgress: "En cours de levée",
     net2027: "revenu net 2027",
+    securedRevenue: "de revenu sécurisé",
     amount: "Montant",
     coupon: "Coupon porteurs",
+    fundPaid: "Rendement servi aux investisseurs",
+    fundRisk: "Coût du risque, par an sur l'encours",
+    fundDistribution: "Distribution, par an sur l'encours",
     grossYield: "Rendement brut attendu",
     defaultRate: "Taux de défaut retenu",
     duration: "Durée",
     fees: "Frais de transaction",
     th: ["Stratégie", "Segment", "1er closing", "Montant", "Revenu net 2027", "Revenu net 2028"],
     upcomingTotal: "Total",
-    withPool: "dont le fonds de la levée accélérée",
+    withPool: (name: string) => `dont ${name}, en taille cible`,
+    poolPerf: "Performance perçue par Minah",
+    poolFees: "Frais de transaction",
+    poolSize: "Taille cible",
     clickStrategy: "Cliquez sur une stratégie pour voir ses caractéristiques.",
-    poolTag: "Levée accélérée",
+    poolTag: "Taille cible",
     secName: "Marché secondaire on-chain",
     secTag: "Estimation",
     secSegment: "Toutes stratégies",
@@ -172,6 +177,10 @@ const copy = {
     proposal: "Proposition, à valider",
     notModelled:
       "Les coûts des leviers sont des estimations, hors BP. Leurs revenus supplémentaires ne sont pas modélisés dans la trésorerie : le volume en plus est une estimation à part.",
+    leverModel: (margin: string, lag: number, ramp: number) =>
+      `Les coûts des leviers et leur volume en plus sont des estimations, hors BP. Dans la trésorerie, le volume en plus d'un levier se lève en ${ramp}\u00a0mois à partir de son ${lag}e\u00a0mois, et laisse ${margin} de marge nette par an.`,
+    cashTiming:
+      "Les revenus d'une stratégie arrivent en trésorerie à ses échéances de coupons, tous les six mois : la courbe monte par paliers.",
     s5: "Où est le risque dans notre modèle",
     s5Lead:
       "Deux choses peuvent casser le plan : une stratégie qui ne se lève pas assez vite, et des défauts au-delà de ce que la structure absorbe. Voici comment le BP les prend en compte.",
@@ -205,22 +214,20 @@ const copy = {
     cascadeLink: "Voir l'architecture de risque",
     lever3: "Le levier « Protection du portefeuille » ajoute une couverture à 0,5\u00a0% des montants levés à chaque closing.",
     source:
-      "Source : business plan Minah SAS (fichier 260902_Minah_BP.xlsx), scénario Best Case, montants en euros. Coûts des leviers d'accélération, volumes en plus et temps de levée : estimations, hors BP.",
+      "Cette fiche donne la vue d'ensemble. La version la plus aboutie et à jour du business plan est au format Excel\u00a0: nous pouvons la partager sur demande.",
   },
   en: {
-    kicker: "Minah SAS, 2026-2028 business plan, Best Case scenario",
+    kicker: "Minah SAS, 2026-2028 business plan",
     f1Label: "In progress",
     f1Title: "Kupanda 1 is closing, Kupanda 2 is next",
     f1Body: (k1: string, k2: string) =>
-      `Kupanda 1 (${k1}) being finalised, Kupanda 2 (${k2}) largely raised by end 2026.`,
-    f2Label: "What it locks in",
-    f2Title: "of 2027 net revenue, secured before end 2026",
-    f2Body: (k1: string, k2: string) =>
-      `Kupanda 1 brings ${k1} of net revenue in 2027; raising ${k2} on Kupanda 2 is enough to pass one million.`,
-    f3Label: "Operating leverage",
-    f3Title: "of tech and team costs relative to the volume issued in 2027",
-    f3Body: (vol: string, fixed: string, fixed2: string, cum: string) =>
-      `${vol} issued on the platform in 2027 for ${fixed} of tech and team costs. In 2028 these costs go down (${fixed2}) while issued volume reaches ${cum}: growth does not multiply teams.`,
+      `Kupanda 1 (${k1}) being finalised, Kupanda 2 (${k2}) in progress.`,
+    f2Label: "Kupanda 1",
+    f2Title: "of secured revenue",
+    f2Body: "Secured on Kupanda 1, not yet received.",
+    f3Label: "2027 revenue",
+    f3Title: "being confirmed",
+    f3Body: (target: string) => `Target: validate ${target} of 2027 revenue before the end of Q1 2027.`,
     netDef:
       "Net revenue of a strategy: interest received and transaction fees, minus coupons paid to bondholders, before cost of risk, performance sharing and distribution.",
     raised: "Amount raised",
@@ -238,6 +245,7 @@ const copy = {
       `${amount} raised on Kupanda 1 and 2, carrying ${net} of net revenue in 2027.`,
     s2: "What comes next",
     s3: "Revenue and costs at a glance",
+    known: { received: "Actual revenue.", secured: "Revenue secured, not yet received." },
     s4: "Cash burn, runway and acceleration",
     sTech: "What the tech changes",
     techSectionLead:
@@ -248,23 +256,29 @@ const copy = {
       { key: "api_channels", label: "distribution channels plugged in by API", unit: (v: string) => v },
       { key: "onchain_share", label: "of flows settled on-chain", unit: (v: string) => `${v}%` },
     ],
-    placeholderNote: "Highlighted in yellow: figure to be filled in, not in the BP.",
     unlocks: "What it unlocks",
     open: "Expand",
     close: "Collapse",
     inProgress: "Raising",
     net2027: "net revenue 2027",
+    securedRevenue: "of secured revenue",
     amount: "Amount",
     coupon: "Bondholder coupon",
+    fundPaid: "Yield paid to investors",
+    fundRisk: "Cost of risk, per year on outstanding",
+    fundDistribution: "Distribution, per year on outstanding",
     grossYield: "Expected gross yield",
     defaultRate: "Assumed default rate",
     duration: "Duration",
     fees: "Transaction fees",
     th: ["Strategy", "Segment", "First closing", "Amount", "Net revenue 2027", "Net revenue 2028"],
     upcomingTotal: "Total",
-    withPool: "including the accelerated round fund",
+    withPool: (name: string) => `including ${name}, at target size`,
+    poolPerf: "Performance received by Minah",
+    poolFees: "Transaction fees",
+    poolSize: "Target size",
     clickStrategy: "Click a strategy to see its characteristics.",
-    poolTag: "Accelerated round",
+    poolTag: "Target size",
     secName: "On-chain secondary market",
     secTag: "Estimate",
     secSegment: "All strategies",
@@ -316,6 +330,10 @@ const copy = {
     proposal: "Proposal, to be validated",
     notModelled:
       "Lever costs are estimates, outside the BP. Their extra revenue is not modelled in the cash position: the extra volume is a separate estimate.",
+    leverModel: (margin: string, lag: number, ramp: number) =>
+      `Lever costs and their extra volume are estimates, outside the BP. In the cash position, a lever's extra volume is raised over ${ramp} months starting in its month ${lag}, and leaves a net margin of ${margin} a year.`,
+    cashTiming:
+      "A strategy's revenue reaches the cash position on its coupon dates, every six months: the curve rises in steps.",
     s5: "Where the risk sits in our model",
     s5Lead:
       "Two things can break the plan: a strategy that does not raise fast enough, and defaults beyond what the structure absorbs. Here is how the BP accounts for them.",
@@ -348,7 +366,7 @@ const copy = {
     cascadeLink: "See the risk architecture",
     lever3: "The \u201cPortfolio protection\u201d lever adds cover at 0.5% of the amounts raised at each closing.",
     source:
-      "Source: Minah SAS business plan (file 260902_Minah_BP.xlsx), Best Case scenario, amounts in euros. Acceleration lever costs, extra volumes and raising time: estimates, outside the BP.",
+      "This page gives the overall picture. The most complete and up-to-date version of the business plan is an Excel file, which we can share on request.",
   },
 } as const;
 
@@ -404,8 +422,8 @@ const LAST_YEAR = 2029;
 
 export function BusinessPlan({ data, locale }: { data: BusinessPlanData; locale: Locale }) {
   const c = copy[locale];
-  // Montant de la levée : piloté en haut de page, il ouvre le fonds de la
-  // levée accélérée (partie 2) et recalcule la trésorerie (partie 4).
+  // Montant de la levée : piloté dans la partie trésorerie, qu'il recalcule.
+  // Le sélecteur du haut de page a été retiré le 02/12/2026 (Julien).
   const [raised, setRaised] = useState<number>(RAISE_OPTIONS[0]);
   const ip = useMemo(() => inProgress(data), [data]);
   const pnl = useMemo(() => pnlByYear(data), [data]);
@@ -419,8 +437,6 @@ export function BusinessPlan({ data, locale }: { data: BusinessPlanData; locale:
       <KeyFacts data={data} locale={locale} />
       <p className="mt-6 max-w-3xl text-sm leading-6 text-neutral-600">{c.netDef}</p>
 
-      <RaiseToggle raised={raised} setRaised={setRaised} locale={locale} className="mt-8" />
-
       <Section n="01" title={c.s1} c={c}>
         <p className="max-w-3xl text-[15px] leading-[1.8] text-neutral-700">{c.s1Lead}</p>
         <ul className="mt-6 grid gap-4 md:grid-cols-2">
@@ -433,11 +449,11 @@ export function BusinessPlan({ data, locale }: { data: BusinessPlanData; locale:
                 </span>
               </div>
               <p className="mt-4 text-3xl font-semibold tracking-tight tabular-nums text-marsala">
-                {eur(s.net2027, locale)}
+                {eur(s.secured_revenue ?? s.net2027, locale)}
               </p>
-              <p className="text-sm text-neutral-600">{c.net2027}</p>
+              <p className="text-sm text-neutral-600">{s.secured_revenue != null ? c.securedRevenue : c.net2027}</p>
               <dl className="mt-4 space-y-1.5 border-t border-foreground/10 pt-4 text-sm">
-                <Row label={c.amount} value={eur(s.amount_raised, locale)} />
+                {!s.amount_unfilled && <Row label={c.amount} value={eur(s.amount_raised, locale)} />}
                 <Row label={c.coupon} value={pct(s.bond_rate, locale)} />
                 <Row label={c.grossYield} value={pct(s.gross_yield, locale)} />
                 <Row label={c.fees} value={eur(s.fees, locale)} />
@@ -482,18 +498,16 @@ export function BusinessPlan({ data, locale }: { data: BusinessPlanData; locale:
         <PnlBars data={data} pnl={pnl} locale={locale} />
       </Section>
 
-      <Section n="04" title={c.sTech} c={c}>
-        <TechSection data={data} locale={locale} />
-      </Section>
-
-      <Section n="05" title={c.s4} c={c}>
+      <Section n="04" title={c.s4} c={c}>
         <RaiseToggle raised={raised} setRaised={setRaised} locale={locale} />
         <Runway data={data} raised={raised} locale={locale} />
       </Section>
 
-      <Section n="06" title={c.s5} c={c}>
-        <RiskSection data={data} raised={raised} locale={locale} />
-      </Section>
+      {SHOW_RISK && (
+        <Section n="05" title={c.s5} c={c}>
+          <RiskSection data={data} raised={raised} locale={locale} />
+        </Section>
+      )}
 
       <p className="mt-14 border-t border-foreground/10 pt-4 text-xs leading-5 text-neutral-600">{c.source}</p>
     </div>
@@ -501,6 +515,9 @@ export function BusinessPlan({ data, locale }: { data: BusinessPlanData; locale:
 }
 
 // ── Partie 5 : où est le risque ─────────────────────────────────────────────
+// Retirée de la fiche le 02/12/2026 (Julien, « pour l'instant ») : le code reste,
+// SHOW_RISK la rouvre. La note de source ne cite plus le temps de levée.
+const SHOW_RISK = false;
 
 function RiskSection({ data, raised, locale }: { data: BusinessPlanData; raised: number; locale: Locale }) {
   const c = copy[locale];
@@ -517,7 +534,7 @@ function RiskSection({ data, raised, locale }: { data: BusinessPlanData; raised:
           {base ? (
             <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-neutral-700">
               <span>
-                {c.raiseBaseBefore} <Placeholder>{c.months(base)}</Placeholder> {c.raiseBaseAfter}
+                {c.raiseBaseBefore} {c.months(base)} {c.raiseBaseAfter}
               </span>
               <span className="rounded-full border border-dashed border-neutral-400 px-2 py-0.5 text-[11px] text-neutral-600">
                 {c.proposal}
@@ -527,8 +544,14 @@ function RiskSection({ data, raised, locale }: { data: BusinessPlanData; raised:
           <p className="mt-4 text-3xl font-semibold tracking-tight tabular-nums text-marsala">{pct(r.futureShare2027, locale, 0)}</p>
           <p className="text-sm text-neutral-600">{c.dependence}</p>
           <p className="mt-4 text-sm leading-6 text-neutral-700">
-            {c.pace(eur(r.futureAmount, locale), r.span, month(r.firstClosing, locale), month(r.lastClosing, locale))}{" "}
-            <span className="font-semibold text-foreground">{eur(r.pace, locale)}</span> {c.perMonthPace}.{" "}
+            {/* Un rythme mensuel n'a de sens que sur plusieurs mois : avec une seule
+                stratégie à venir, on ne garde que la phrase qui la nomme. */}
+            {r.span > 1 && (
+              <>
+                {c.pace(eur(r.futureAmount, locale), r.span, month(r.firstClosing, locale), month(r.lastClosing, locale))}{" "}
+                <span className="font-semibold text-foreground">{eur(r.pace, locale)}</span> {c.perMonthPace}.{" "}
+              </>
+            )}
             {r.largest && c.largest(r.largest.strategy, eur(r.largest.amount_raised, locale), month(r.largest.first_closing, locale))}
           </p>
           <p className="mt-5 text-sm font-semibold text-foreground">{c.delayTitle}</p>
@@ -609,13 +632,10 @@ function KeyFacts({ data, locale }: { data: BusinessPlanData; locale: Locale }) 
   const k1 = data.strategies.find((s) => s.strategy === "Kupanda 1");
   const k2 = data.strategies.find((s) => s.strategy === "Kupanda 2");
   const target = data.targets?.revenue_2027_locked ?? 1_000_000;
-  const k1Net = netRevenue(data, "Kupanda 1", 2027);
-  const k2Needed = amountNeededFor(data, "Kupanda 2", target, ["Kupanda 1"]);
-  // Le volume visé (100 M€) attend le BP mis à jour : en attendant, le
-  // troisième chiffre est le levier opérationnel, tiré du BP actuel.
-  const leverage = operatingLeverage(data);
-  const lev2027 = leverage.find((y) => y.year === 2027);
-  const lev2028 = leverage.find((y) => y.year === 2028);
+  // Ce qui est sécurisé sur Kupanda 1, puis le revenu 2027 en cours de
+  // confirmation avec l'objectif de l'année (Julien, 02/12/2026).
+  const k1Secured = k1?.secured_revenue ?? 0;
+  const confirming = data.targets?.revenue_2027_confirming ?? 0;
   const k1Amount = k1?.amount_raised ?? 0;
   const k2Amount = k2?.amount_raised ?? 0;
 
@@ -626,23 +646,8 @@ function KeyFacts({ data, locale }: { data: BusinessPlanData; locale: Locale }) 
       title: c.f1Title,
       body: c.f1Body(eur(k1Amount, locale), eur(k2Amount, locale)),
     },
-    {
-      label: c.f2Label,
-      value: `> ${eur(target, locale)}`,
-      title: c.f2Title,
-      body: c.f2Body(eur(k1Net, locale), eur(k2Needed, locale)),
-    },
-    {
-      label: c.f3Label,
-      value: pct(lev2027?.ratio ?? 0, locale, 1),
-      title: c.f3Title,
-      body: c.f3Body(
-        eur(lev2027?.emitted ?? 0, locale),
-        eur(lev2027?.fixed ?? 0, locale),
-        eur(lev2028?.fixed ?? 0, locale),
-        eur(lev2028?.cumulated ?? 0, locale)
-      ),
-    },
+    { label: c.f2Label, value: eur(k1Secured, locale), title: c.f2Title, body: c.f2Body },
+    { label: c.f3Label, value: eur(confirming, locale), title: c.f3Title, body: c.f3Body(eur(target, locale)) },
   ];
 
   // Bandeau de trois colonnes séparées par des filets : les trois chiffres
@@ -747,51 +752,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-// Chiffre absent du BP, à renseigner : surligné en jaune pour être repéré à la relecture.
-function Placeholder({ children, wrap = false }: { children: React.ReactNode; wrap?: boolean }) {
-  return (
-    <mark
-      className={`rounded-sm bg-yellow-200 px-1 text-foreground ${wrap ? "box-decoration-clone" : "whitespace-nowrap"}`}
-    >
-      {children}
-    </mark>
-  );
-}
-
 // ── Partie 4 : ce que la tech change ────────────────────────────────────────
-
-function TechSection({ data, locale }: { data: BusinessPlanData; locale: Locale }) {
-  const c = copy[locale];
-  const p = data.platform;
-  const show = (key: string, unit: (v: string) => string) => {
-    const v = p?.[key as keyof NonNullable<typeof p>];
-    if (v === null || v === undefined) return <Placeholder>{unit("X")}</Placeholder>;
-    if (key === "marginal_cost") return eur(v, locale);
-    return unit(trim(v, 1, locale));
-  };
-  return (
-    <div>
-      <p className="max-w-3xl text-[15px] leading-[1.8] text-neutral-700">{c.techSectionLead}</p>
-      <dl className="mt-6 grid gap-px overflow-hidden rounded-xl bg-foreground/10 sm:grid-cols-2 lg:grid-cols-4">
-        {c.metrics.map((m) => (
-          <div key={m.key} className="bg-[#fbfaf7] p-5">
-            <dd className="text-2xl font-semibold tracking-tight tabular-nums text-marsala">{show(m.key, m.unit)}</dd>
-            <dt className="mt-1 text-sm text-neutral-600">{m.label}</dt>
-          </div>
-        ))}
-      </dl>
-      <p className="mt-2 text-xs text-neutral-600">{c.placeholderNote}</p>
-      <Link
-        href="/investors/docs/vision-technique"
-        className="mt-4 inline-block whitespace-nowrap rounded-lg text-sm font-medium text-marsala underline decoration-marsala/30 underline-offset-4 hover:decoration-marsala"
-      >
-        {c.techLink} →
-      </Link>
-    </div>
-  );
-}
-
-// ── Partie 2 : les stratégies à venir ───────────────────────────────────────
 
 function Upcoming({
   data,
@@ -821,23 +782,11 @@ function Upcoming({
     </span>
   );
 
-  return (
-    <div>
-      <p className="text-sm text-neutral-600">{c.clickStrategy}</p>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[520px] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-foreground/15 text-left text-neutral-600">
-              <th className="py-2 pr-4 font-medium">{c.th[0]}</th>
-              <th className="hidden py-2 pr-4 font-medium md:table-cell">{c.th[1]}</th>
-              <th className="py-2 pr-4 font-medium">{c.th[2]}</th>
-              <th className="py-2 pr-4 font-medium">{c.th[3]}</th>
-              <th className="py-2 pr-4 text-right font-medium">{c.th[4]}</th>
-              <th className="py-2 text-right font-medium">{c.th[5]}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {up.list.map((s) => (
+  // Le fonds prend sa place dans la file, selon son premier closing.
+  const poolAt = pool?.closing_sort;
+  const before = poolAt ? up.list.filter((s) => s.first_closing <= poolAt) : up.list;
+  const after = poolAt ? up.list.filter((s) => s.first_closing > poolAt) : [];
+  const strategyRow = (s: (typeof up.list)[number]) => (
               <Fragment key={s.strategy}>
                 <tr className={rowClass(s.strategy)} onClick={() => toggle(s.strategy)}>
                   <td className={`${pad(s.strategy)} pr-4 font-medium text-foreground`}>
@@ -853,7 +802,9 @@ function Upcoming({
                   <td className={`hidden ${pad(s.strategy)} pr-4 text-neutral-600 md:table-cell`}>
                     {FAMILY[s.family]?.[locale] ?? s.family}
                   </td>
-                  <td className={`whitespace-nowrap ${pad(s.strategy)} pr-4 text-neutral-700`}>{month(s.first_closing, locale)}</td>
+                  <td className={`whitespace-nowrap ${pad(s.strategy)} pr-4 text-neutral-700`}>
+                    {s.fund?.closing[locale] ?? month(s.first_closing, locale)}
+                  </td>
                   <td className={`${pad(s.strategy)} pr-4`}>
                     <div className="flex items-center gap-3">
                       <span className="w-16 shrink-0 tabular-nums text-neutral-700">{eur(s.amount_raised, locale)}</span>
@@ -871,7 +822,25 @@ function Upcoming({
                   </tr>
                 )}
               </Fragment>
-            ))}
+  );
+
+  return (
+    <div>
+      <p className="text-sm text-neutral-600">{c.clickStrategy}</p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[520px] border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-foreground/15 text-left text-neutral-600">
+              <th className="py-2 pr-4 font-medium">{c.th[0]}</th>
+              <th className="hidden py-2 pr-4 font-medium md:table-cell">{c.th[1]}</th>
+              <th className="py-2 pr-4 font-medium">{c.th[2]}</th>
+              <th className="py-2 pr-4 font-medium">{c.th[3]}</th>
+              <th className="py-2 pr-4 text-right font-medium">{c.th[4]}</th>
+              <th className="py-2 text-right font-medium">{c.th[5]}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {before.map(strategyRow)}
             {pool && (
               <Fragment>
                 <tr className={rowClass("pool")} onClick={() => toggle("pool")}>
@@ -881,8 +850,12 @@ function Upcoming({
                       <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-medium text-marsala">{c.poolTag}</span>
                     </span>
                   </td>
-                  <td className={`hidden ${pad("pool")} pr-4 text-neutral-600 md:table-cell`}>{c.tbd}</td>
-                  <td className={`${pad("pool")} pr-4 text-neutral-600`}>{c.tbd}</td>
+                  <td className={`hidden ${pad("pool")} pr-4 text-neutral-600 md:table-cell`}>
+                    {pool.segment?.[locale] ?? c.tbd}
+                  </td>
+                  <td className={`whitespace-nowrap ${pad("pool")} pr-4 ${pool.closing ? "text-neutral-700" : "text-neutral-600"}`}>
+                    {pool.closing?.[locale] ?? c.tbd}
+                  </td>
                   <td className={`${pad("pool")} pr-4`}>
                     <div className="flex items-center gap-3">
                       <span className="w-16 shrink-0 tabular-nums text-neutral-700">{eur(pool.amount, locale)}</span>
@@ -894,13 +867,23 @@ function Upcoming({
                 </tr>
                 {selected === "pool" && (
                   <tr className="border-b border-foreground/10 bg-brand/[0.03]">
-                    <td colSpan={6} className="px-1 py-5 text-[15px] leading-[1.7] text-neutral-700">
-                      {locale === "fr" ? pool.description : pool.description_en}
+                    <td colSpan={6} className="px-1 py-5">
+                      <p className="text-[15px] leading-[1.7] text-neutral-700">
+                        {locale === "fr" ? pool.description : pool.description_en}
+                      </p>
+                      <dl className="mt-4 max-w-sm space-y-1.5 text-sm">
+                        <Row label={c.poolSize} value={eur(pool.amount, locale)} />
+                        {pool.performance_rate != null && (
+                          <Row label={c.poolPerf} value={pct(pool.performance_rate, locale, 1)} />
+                        )}
+                        {pool.fee_rate != null && <Row label={c.poolFees} value={pct(pool.fee_rate, locale, 1)} />}
+                      </dl>
                     </td>
                   </tr>
                 )}
               </Fragment>
             )}
+            {after.map(strategyRow)}
             {sec && (
               <Fragment>
                 <tr className={rowClass("secondary")} onClick={() => toggle("secondary")}>
@@ -917,16 +900,16 @@ function Upcoming({
                   <td className={`${pad("secondary")} pr-4`}>
                     <div className="flex items-center gap-3">
                       <span className="w-16 shrink-0 tabular-nums text-neutral-700">
-                        <Placeholder>{eur(sec.byYear(2028)?.volume ?? 0, locale)}</Placeholder>
+                        {eur(sec.byYear(2028)?.volume ?? 0, locale)}
                       </span>
                       {bar(sec.byYear(2028)?.volume ?? 0, "#9d978f")}
                     </div>
                   </td>
                   <td className={`${pad("secondary")} pr-4 text-right tabular-nums text-neutral-700`}>
-                    <Placeholder>{eur(sec.byYear(2027)?.revenue ?? 0, locale)}</Placeholder>
+                    {eur(sec.byYear(2027)?.revenue ?? 0, locale)}
                   </td>
                   <td className={`${pad("secondary")} text-right tabular-nums text-neutral-700`}>
-                    <Placeholder>{eur(sec.byYear(2028)?.revenue ?? 0, locale)}</Placeholder>
+                    {eur(sec.byYear(2028)?.revenue ?? 0, locale)}
                   </td>
                 </tr>
                 {selected === "secondary" && (
@@ -952,9 +935,9 @@ function Upcoming({
                             <tr key={x.year} className="border-t border-foreground/10">
                               <td className="py-1.5 pr-3 text-foreground">{x.year}</td>
                               <td className="py-1.5 pr-3 text-right text-neutral-700">{eur(x.base, locale)}</td>
-                              <td className="py-1.5 pr-3 text-right"><Placeholder>{pct(x.share, locale, 0)}</Placeholder></td>
-                              <td className="py-1.5 pr-3 text-right"><Placeholder>{eur(x.volume, locale)}</Placeholder></td>
-                              <td className="py-1.5 text-right"><Placeholder>{eur(x.revenue, locale)}</Placeholder></td>
+                              <td className="py-1.5 pr-3 text-right text-neutral-700">{pct(x.share, locale, 0)}</td>
+                              <td className="py-1.5 pr-3 text-right text-neutral-700">{eur(x.volume, locale)}</td>
+                              <td className="py-1.5 text-right text-neutral-700">{eur(x.revenue, locale)}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -977,7 +960,8 @@ function Upcoming({
       </div>
       {pool && (
         <p className="mt-2 text-sm text-neutral-600">
-          {eur(up.amount + pool.amount, locale)}, {c.withPool} ({eur(pool.amount, locale)}).
+          {eur(up.amount + pool.amount, locale)}, {c.withPool(locale === "fr" ? pool.name : pool.name_en)} (
+          {eur(pool.amount, locale)}).
         </p>
       )}
     </div>
@@ -991,15 +975,36 @@ function StrategyDetail({ data, name, locale }: { data: BusinessPlanData; name: 
   const years = data.strategy_revenue.filter((r) => r.strategy === name && (r.interest_income || r.transaction_fees || r.coupons_paid));
   return (
     <div className="grid gap-6 md:grid-cols-2">
-      <dl className="space-y-1.5 text-sm">
-        <Row label={c.th[1]} value={FAMILY[s.family]?.[locale] ?? s.family} />
-        <Row label={c.amount} value={eur(s.amount_raised, locale)} />
-        <Row label={c.th[2]} value={month(s.first_closing, locale)} />
-        <Row label={c.duration} value={c.months(s.duration_months)} />
-        <Row label={c.coupon} value={pct(s.bond_rate, locale)} />
-        <Row label={c.grossYield} value={pct(s.gross_yield, locale)} />
-        <Row label={c.defaultRate} value={pct(s.default_rate, locale)} />
-      </dl>
+      {s.fund ? (
+        // Un fonds : sa montée en taille, ce qu'il rapporte et ce qu'il sert.
+        <div>
+          {s.fund.description && (
+            <p className="mb-4 text-[15px] leading-[1.7] text-neutral-700">{s.fund.description[locale]}</p>
+          )}
+          <dl className="space-y-1.5 text-sm">
+            <Row label={c.th[1]} value={FAMILY[s.family]?.[locale] ?? s.family} />
+            <Row label={c.amount} value={s.fund.amount[locale]} />
+            <Row label={c.th[2]} value={s.fund.closing[locale]} />
+            <Row label={c.grossYield} value={pct(s.gross_yield, locale)} />
+            <Row label={c.fundPaid} value={pct(s.bond_rate, locale)} />
+            {s.fund.fee_rate != null && <Row label={c.fees} value={pct(s.fund.fee_rate, locale)} />}
+            {s.default_rate > 0 && <Row label={c.fundRisk} value={pct(s.default_rate, locale)} />}
+            {s.fund.distribution_rate != null && (
+              <Row label={c.fundDistribution} value={pct(s.fund.distribution_rate, locale)} />
+            )}
+          </dl>
+        </div>
+      ) : (
+        <dl className="space-y-1.5 text-sm">
+          <Row label={c.th[1]} value={FAMILY[s.family]?.[locale] ?? s.family} />
+          <Row label={c.amount} value={eur(s.amount_raised, locale)} />
+          <Row label={c.th[2]} value={month(s.first_closing, locale)} />
+          <Row label={c.duration} value={c.months(s.duration_months)} />
+          <Row label={c.coupon} value={pct(s.bond_rate, locale)} />
+          <Row label={c.grossYield} value={pct(s.gross_yield, locale)} />
+          <Row label={c.defaultRate} value={pct(s.default_rate, locale)} />
+        </dl>
+      )}
       <div>
         <p className="text-sm font-semibold text-foreground">{c.byYear}</p>
         <table className="mt-2 w-full text-sm">
@@ -1053,7 +1058,17 @@ function PnlBars({ data, pnl, locale }: { data: BusinessPlanData; pnl: ReturnTyp
   const [hover, setHover] = useState<Hover>(null);
   const max = Math.max(...pnl.flatMap((y) => [y.rev, y.cost]), 1);
   const bucketName = (b: string) => (locale === "fr" ? b : (BUCKETS_EN[b] ?? b));
-  const revBuckets = pnl[0]?.revenues.map((l) => l.bucket) ?? [];
+  // La légende suit l'année la plus détaillée : une année au revenu connu
+  // (un seul montant, sans ventilation) n'a pas de postes à légender.
+  const revBuckets =
+    [...pnl].sort((a, b) => b.revenues.length - a.revenues.length)[0]?.revenues.map((l) => l.bucket) ?? [];
+  // Revenu connu des années d'avant le BP : une barre seule, à la même échelle.
+  const known = data.revenue_known ?? [];
+  const before = known.filter((r) => !pnl.some((y) => y.year === r.year)).sort((a, b) => a.year - b.year);
+  const knownNote = (year: number) => {
+    const k = known.find((r) => r.year === year);
+    return k ? <p className="mt-1 text-sm text-neutral-600">{c.known[k.status]}</p> : null;
+  };
   const costBuckets = pnl[0]?.costs.map((l) => l.bucket) ?? [];
 
   // Intérêts et frais se ventilent par stratégie (onglet P&L) : l'info-bulle
@@ -1062,10 +1077,14 @@ function PnlBars({ data, pnl, locale }: { data: BusinessPlanData; pnl: ReturnTyp
     const rows = revenueByStrategy(data, year);
     const key = l.bucket.startsWith("Intérêts") ? "interest" : l.bucket.startsWith("Frais") ? "fees" : null;
     if (l.side !== "Revenus" || !key) return undefined;
-    return rows
+    const parts = rows
       .map((r) => ({ name: r.strategy, amount: r[key] }))
       .filter((p) => p.amount > 0)
       .sort((a, b) => b.amount - a.amount);
+    // Le P&L vient du fichier BP ; si des stratégies en ont été retirées depuis,
+    // la ventilation ne fait plus le total du poste : on ne l'affiche pas.
+    const total = parts.reduce((a, p) => a + p.amount, 0);
+    return Math.abs(total - l.amount) <= Math.max(2, l.amount * 0.005) ? parts : undefined;
   };
 
   const bar = (year: number, lines: PnlLine[], shades: string[], total: number, label: string) => (
@@ -1106,9 +1125,23 @@ function PnlBars({ data, pnl, locale }: { data: BusinessPlanData; pnl: ReturnTyp
   return (
     <div>
       <div data-pnl className="relative space-y-7">
+        {before.map((r) => (
+          <div key={r.year}>
+            <p className="text-sm font-semibold text-foreground">{r.year}</p>
+            {knownNote(r.year)}
+            <div className="mt-2 flex items-center gap-3">
+              <span className="w-20 shrink-0 text-sm text-neutral-600">{c.revenues}</span>
+              <div className="flex h-5 flex-1 items-center">
+                <span className="h-5 rounded-sm" style={{ width: `${(r.amount / max) * 100}%`, background: REVENUE_SHADES[0] }} />
+                <span className="ml-2 whitespace-nowrap text-sm font-medium tabular-nums text-foreground">{eur(r.amount, locale)}</span>
+              </div>
+            </div>
+          </div>
+        ))}
         {pnl.map((y) => (
           <div key={y.year}>
             <p className="text-sm font-semibold text-foreground">{y.year}</p>
+            {knownNote(y.year)}
             <div className="mt-2 space-y-1.5">
               {bar(y.year, y.revenues, REVENUE_SHADES, y.rev, c.revenues)}
               {bar(y.year, y.costs, COST_SHADES, y.cost, c.costs)}
@@ -1257,7 +1290,7 @@ function Runway({ data, raised, locale }: { data: BusinessPlanData; raised: numb
                     )}
                   </td>
                   <td className={`hidden ${py} pr-4 text-right tabular-nums lg:table-cell`}>{r.cost ? eur(r.cost, locale) : "0"}</td>
-                  <td className={`${py} pr-4 text-right tabular-nums`}>{r.k ? <Placeholder>+{eur(volumeUpTo(r.k), locale)}</Placeholder> : "0"}</td>
+                  <td className={`${py} pr-4 text-right tabular-nums`}>{r.k ? `+${eur(volumeUpTo(r.k), locale)}` : "0"}</td>
                   <td className={`${py} pr-4 text-right tabular-nums`}>{eur(r.burn2027, locale)}</td>
                   <td className={`hidden ${py} pr-4 text-right tabular-nums lg:table-cell`}>{c.months(r.runwayNoRevenue)}</td>
                   <td className={`${py} pr-4 text-right tabular-nums`}>{r.runwayBp === null ? c.beyond(horizon) : c.months(r.runwayBp)}</td>
@@ -1286,13 +1319,19 @@ function Runway({ data, raised, locale }: { data: BusinessPlanData; raised: numb
 
       <CashChart rows={rows} selected={selected} locale={locale} name={name} floor={floor} />
 
-      <p className="mt-4 text-sm leading-6 text-neutral-600">{c.notModelled}</p>
+      {/* Encaissement aux échéances de coupons : seulement quand les données le modélisent. */}
+      {data.lever_revenue?.period_months && <p className="mt-4 text-sm leading-6 text-neutral-600">{c.cashTiming}</p>}
+      <p className={`${data.lever_revenue?.period_months ? "mt-2" : "mt-4"} text-sm leading-6 text-neutral-600`}>
+        {data.lever_revenue
+          ? c.leverModel(pct(data.lever_revenue.margin, locale, 1), data.lever_revenue.lag_months, data.lever_revenue.ramp_months)
+          : c.notModelled}
+      </p>
     </div>
   );
 }
 
 // Tranche de coût d'un levier : la borne retenue en clair, l'autre en retrait.
-// La borne haute est une estimation hors BP, surlignée comme telle.
+// Les deux bornes sont des estimations hors BP (dit dans la note sous le tableau).
 function CostRange({ low, high, bound, locale }: { low: number; high: number | null; bound: "low" | "high"; locale: Locale }) {
   const c = copy[locale];
   if (high === null) return <>{eur(low, locale)}</>;
@@ -1302,9 +1341,7 @@ function CostRange({ low, high, bound, locale }: { low: number; high: number | n
     <span>
       <span className={bound === "low" ? active : idle}>{eur(low, locale)}</span>
       <span className="text-neutral-500"> {c.to} </span>
-      <span className={bound === "high" ? active : idle}>
-        <Placeholder>{eur(high, locale)}</Placeholder>
-      </span>
+      <span className={bound === "high" ? active : idle}>{eur(high, locale)}</span>
     </span>
   );
 }
@@ -1344,16 +1381,26 @@ function LeverDetail({
       )}
       <p className={`${lever.unlocks?.length ? "mt-5" : "mt-3"} text-sm font-semibold text-foreground`}>{c.whyCost}</p>
       <ul className="mt-2 space-y-1.5 text-sm text-neutral-700">
-        {breakdown.monthly.total > 0 && (
-          <li className="flex justify-between gap-3">
-            <span>{c.perMonth(eur(breakdown.monthly.perMonth, locale), breakdown.monthly.months)}</span>
-            <span className="tabular-nums">{eur(breakdown.monthly.total, locale)}</span>
-          </li>
-        )}
+        {breakdown.monthly.segments
+          .filter((x) => x.total > 0)
+          .map((x, i) => (
+            <li key={i} className="flex justify-between gap-3">
+              <span>{c.perMonth(eur(x.perMonth, locale), x.months)}</span>
+              <span className="tabular-nums">{eur(x.total, locale)}</span>
+            </li>
+          ))}
         {breakdown.oneOff.amount > 0 && breakdown.oneOff.month && (
           <li className="flex justify-between gap-3">
             <span>{c.oneOff(eur(breakdown.oneOff.amount, locale), month(breakdown.oneOff.month, locale))}</span>
             <span className="tabular-nums">{eur(breakdown.oneOff.amount, locale)}</span>
+          </li>
+        )}
+        {breakdown.investment && (
+          <li className="flex justify-between gap-3">
+            <span>
+              {breakdown.investment.label[locale]} ({month(breakdown.investment.month, locale)})
+            </span>
+            <span className="tabular-nums">{eur(breakdown.investment.amount, locale)}</span>
           </li>
         )}
         {breakdown.closings.length > 0 && (
@@ -1374,13 +1421,13 @@ function LeverDetail({
       </ul>
       <p className="mt-4 text-sm font-semibold text-foreground">{c.assumptions}</p>
       <p className="mt-1 text-sm leading-6 text-neutral-700">
-        {high ? (
-          <Placeholder wrap>{locale === "fr" ? lever.high!.assumptions : lever.high!.assumptions_en}</Placeholder>
-        ) : locale === "fr" ? (
-          lever.assumptions
-        ) : (
-          lever.assumptions_en
-        )}
+        {high
+          ? locale === "fr"
+            ? lever.high!.assumptions
+            : lever.high!.assumptions_en
+          : locale === "fr"
+            ? lever.assumptions
+            : lever.assumptions_en}
       </p>
     </div>
     {lever.impact && (
@@ -1394,7 +1441,7 @@ function LeverDetail({
           )}
         </p>
         <p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums text-marsala">
-          <Placeholder>+{eur(lever.impact.volume, locale)}</Placeholder>
+          +{eur(lever.impact.volume, locale)}
         </p>
         <p className="text-sm text-neutral-600">
           {locale === "fr" ? "de volume" : "of volume"}, {(locale === "fr" ? lever.impact.axis : (AXIS_EN[lever.impact.axis] ?? lever.impact.axis)).toLowerCase()}
