@@ -40,7 +40,7 @@ const copy = {
   fr: {
     riskTitle: "Où se place notre risque",
     riskBody:
-      "Nos souscripteurs sont en dette senior : payés les premiers, exposés les derniers. La tranche junior, nos propres fonds et les revenus des autres stratégies maintenus en réserve, encaisse la première perte avant que le coupon senior ne soit touché.",
+      "Nos souscripteurs sont en dette senior : payés les premiers, exposés les derniers. La tranche junior est portée par le partenaire de la stratégie\u00a0: il encaisse la première perte avant que le coupon senior ne soit touché.",
     svgAlt:
       "Dette senior au-dessus de la tranche junior first loss ; les paiements descendent, les pertes remontent",
     payments: "PAIEMENTS",
@@ -48,7 +48,7 @@ const copy = {
     seniorLabel: "Dette senior",
     seniorSub: "Nos souscripteurs, coupon fixe, remboursé en premier",
     juniorLabel: "Tranche junior, first loss",
-    juniorSub: "Fonds propres Minah, absorbe la première perte",
+    juniorSub: "Portée par le partenaire, absorbe la première perte",
     traceTitle: "Suivre son argent sur toute la chaîne",
     traceBody:
       "Aujourd'hui, la traçabilité de votre position repose sur notre reporting. Ce que nous visons est plus exigeant : que chaque étage de la chaîne soit vérifiable sans avoir à nous croire sur parole.",
@@ -81,7 +81,7 @@ const copy = {
   en: {
     riskTitle: "Where our risk sits",
     riskBody:
-      "Our subscribers hold senior debt: paid first, exposed last. The junior tranche, our own funds and the revenue from other strategies held in reserve, takes the first loss before the senior coupon is ever touched.",
+      "Our subscribers hold senior debt: paid first, exposed last. The junior tranche is held by the strategy's partner, who takes the first loss before the senior coupon is ever touched.",
     svgAlt:
       "Senior debt above the junior first-loss tranche; payments flow down, losses flow up",
     payments: "PAYMENTS",
@@ -89,7 +89,7 @@ const copy = {
     seniorLabel: "Senior debt",
     seniorSub: "Our subscribers, fixed coupon, repaid first",
     juniorLabel: "Junior tranche, first loss",
-    juniorSub: "Minah equity, absorbs the first loss",
+    juniorSub: "Held by the partner, absorbs the first loss",
     traceTitle: "Track your money along the whole chain",
     traceBody:
       "Today, the traceability of your position rests on our reporting. What we are aiming for is more demanding: that every stage of the chain be verifiable without taking our word for it.",

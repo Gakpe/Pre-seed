@@ -211,7 +211,7 @@ const copy = {
     riskCostNote:
       "Le poste du P&L regroupe le coût du risque et le partage de performance : le BP ne les sépare pas.",
     cascade:
-      "Au-delà du provisionnement, chaque stratégie a sa cascade de protections : performance bond, assurance crédit, assurance du risque systémique et currency swap, puis la tranche junior de Minah, en première perte. Sur Kupanda, la structure tient jusqu'à 30\u00a0% de pertes cumulées, 6,5\u00a0fois le niveau historique.",
+      "Au-delà du provisionnement, chaque stratégie a sa cascade de protections : performance bond, assurance crédit, assurance du risque systémique et currency swap, puis la tranche junior du partenaire, en première perte. Sur Kupanda, la structure tient jusqu'à 30\u00a0% de pertes cumulées, 6,5\u00a0fois le niveau historique.",
     cascadeLink: "Voir l'architecture de risque",
     lever3: "Le levier « Protection du portefeuille » ajoute une couverture à 0,5\u00a0% des montants levés à chaque closing.",
     source:
@@ -364,7 +364,7 @@ const copy = {
     ofRevenue: "of revenue",
     riskCostNote: "This P&L line combines cost of risk and performance sharing: the BP does not split them.",
     cascade:
-      "Beyond provisioning, each strategy has its cascade of protections: performance bond, credit insurance, systemic risk insurance and currency swap, then Minah's junior tranche as first loss. On Kupanda, the structure holds up to 30% cumulative losses, 6.5 times the historical level.",
+      "Beyond provisioning, each strategy has its cascade of protections: performance bond, credit insurance, systemic risk insurance and currency swap, then the partner's junior tranche as first loss. On Kupanda, the structure holds up to 30% cumulative losses, 6.5 times the historical level.",
     cascadeLink: "See the risk architecture",
     lever3: "The \u201cPortfolio protection\u201d lever adds cover at 0.5% of the amounts raised at each closing.",
     source:
