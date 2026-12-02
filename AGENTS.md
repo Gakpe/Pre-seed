@@ -246,7 +246,8 @@ compte en généralisant l'en-tête à toutes les fiches.
   ne rend que le cadre. La fiche fige encore la hauteur de l'en-tête d'étape et
   de la légende du graphique sur l'étape la plus longue, pour que le graphique
   ne bouge pas d'une étape à l'autre.
-- Business plan (« Revenus, cash et runway », brouillon visible en démo) : ses
+- Business plan (« Revenus, cash et runway », ouvert au niveau 2 depuis le
+  02/12/2026) : ses
   chiffres ne sont **pas dans le dépôt** non plus. Ils vivent dans
   `app_settings`, clé `business_plan` ; `calc.ts` recalcule tout ce que la fiche
   affiche. Copie de travail : `.private/business_plan.json` (ignorée par git,

@@ -49,16 +49,8 @@ export type DraftDoc = {
 };
 
 export const DRAFT_DOCS: DraftDoc[] = [
-  // 10/10/2026 (Julien) : business plan, revenus, cash et runway.
-  {
-    slug: "business-plan",
-    title: "Revenus, cash et runway",
-    title_en: "Revenue, cash and runway",
-    category: "Business plan",
-    category_en: "Business plan",
-    access_level: 2,
-    sort_order: 79,
-  },
+  // Le business plan (« Revenus, cash et runway ») a été publié le 02/12/2026
+  // (Julien) : sa ligne est en base, au niveau 2.
   // 12/10/2026 (Julien) : l'impact, performance financière et extra-financière.
   {
     slug: "impact",
