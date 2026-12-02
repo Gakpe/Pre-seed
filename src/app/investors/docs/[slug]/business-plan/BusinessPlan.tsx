@@ -143,6 +143,7 @@ const copy = {
     revenues: "Revenus",
     costs: "Dépenses",
     ebitda: "EBITDA",
+    seeScenarios: "Voir les scénarios ↓",
     ofTotal: "du total",
     fromStrategies: "Par stratégie",
     scenarioTh: [
@@ -296,6 +297,7 @@ const copy = {
     revenues: "Revenue",
     costs: "Costs",
     ebitda: "EBITDA",
+    seeScenarios: "See the scenarios ↓",
     ofTotal: "of total",
     fromStrategies: "By strategy",
     scenarioTh: [
@@ -715,7 +717,7 @@ function RaiseToggle({
 function Section({ n, title, c, children }: { n: string; title: string; c: Copy; children: React.ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
-    <section className="mt-14">
+    <section id={`bp-${n}`} className="mt-14 scroll-mt-24">
       <button
         onClick={() => setOpen(!open)}
         aria-expanded={open}
@@ -1146,13 +1148,19 @@ function PnlBars({ data, pnl, locale }: { data: BusinessPlanData; pnl: ReturnTyp
               {bar(y.year, y.revenues, REVENUE_SHADES, y.rev, c.revenues)}
               {bar(y.year, y.costs, COST_SHADES, y.cost, c.costs)}
             </div>
-            <p className="mt-2 text-sm">
-              <span className="text-neutral-600">{c.ebitda} </span>
-              <span className="font-semibold tabular-nums" style={{ color: y.ebitda >= 0 ? POSITIVE : NEGATIVE }}>
-                {y.ebitda >= 0 ? "+" : ""}
-                {eur(y.ebitda, locale)}
-              </span>
-            </p>
+            {/* `relative` : sur mobile, l'encadré de la note se cale sur cette ligne, pleine largeur. */}
+            <div className="relative mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <p>
+                <span className="text-neutral-600">{c.ebitda} </span>
+                <span className="font-semibold tabular-nums" style={{ color: y.ebitda >= 0 ? POSITIVE : NEGATIVE }}>
+                  {y.ebitda >= 0 ? "+" : ""}
+                  {eur(y.ebitda, locale)}
+                </span>
+              </p>
+              {data.pnl_notes
+                ?.filter((n) => n.year === y.year)
+                .map((n) => <EbitdaNote key={n.year} note={n} locale={locale} />)}
+            </div>
           </div>
         ))}
         {/* Les stratégies courent jusqu'en 2029 : l'année reste affichée, en
@@ -1204,6 +1212,59 @@ function PnlBars({ data, pnl, locale }: { data: BusinessPlanData; pnl: ReturnTyp
         ))}
       </ul>
     </div>
+  );
+}
+
+// Note sur l'EBITDA d'une année : un libellé pointillé, et au survol (ou au
+// clic, au clavier, au doigt) un encadré posé par-dessus la page. Rien ne bouge
+// dessous : l'encadré est en position absolue, et il reste ouvert tant que la
+// souris est sur lui, pour que son lien se clique.
+function EbitdaNote({ note, locale }: { note: NonNullable<BusinessPlanData["pnl_notes"]>[number]; locale: Locale }) {
+  const c = copy[locale];
+  const [open, setOpen] = useState(false);
+  return (
+    <span
+      className="inline-block sm:relative"
+      onPointerEnter={(e) => e.pointerType === "mouse" && setOpen(true)}
+      onPointerLeave={(e) => e.pointerType === "mouse" && setOpen(false)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+      onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        // Au clavier seulement : au doigt, le focus précède le clic, qui refermerait.
+        onFocus={(e) => e.currentTarget.matches(":focus-visible") && setOpen(true)}
+        onClick={(e) =>
+          (e.nativeEvent as PointerEvent).pointerType === "mouse" ? setOpen(true) : setOpen((o) => !o)
+        }
+        className="inline-flex cursor-help items-center gap-1.5 rounded-sm text-neutral-600 underline decoration-neutral-400 decoration-dotted underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-marsala/40"
+      >
+        <svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+          <circle cx="8" cy="8" r="6.25" />
+          <path d="M8 7.25v3.5M8 5.1v.05" />
+        </svg>
+        {note.label[locale]}
+      </button>
+      {open && (
+        // Le padding du conteneur fait le pont entre le libellé et l'encadré.
+        <span className="absolute left-0 top-full z-20 block w-[23rem] max-w-full pt-2 sm:left-full sm:top-1/2 sm:max-w-none sm:-translate-y-1/2 sm:pl-3 sm:pt-0">
+          <span role="note" className="block rounded-lg border border-foreground/10 bg-white px-4 py-3.5 text-left shadow-md">
+            <span className="block text-sm font-semibold text-foreground">{note.title[locale]}</span>
+            {note.body.map((p, i) => (
+              <span key={i} className="mt-2 block text-sm leading-6 text-neutral-700">
+                {p[locale]}
+              </span>
+            ))}
+            {note.scenarios && (
+              <a href="#bp-04" className="mt-2.5 inline-block whitespace-nowrap text-sm font-medium text-marsala underline-offset-4 hover:underline">
+                {c.seeScenarios}
+              </a>
+            )}
+          </span>
+        </span>
+      )}
+    </span>
   );
 }
 

@@ -147,6 +147,18 @@ export type BusinessPlanData = {
    */
   lever_revenue?: { margin: number; lag_months: number; ramp_months: number; period_months?: number };
   /**
+   * Note attachée à l'EBITDA d'une année : un libellé à survoler, puis un
+   * encadré qui explique le chiffre (texte hors du dépôt, comme les chiffres).
+   */
+  pnl_notes?: {
+    year: number;
+    label: { fr: string; en: string };
+    title: { fr: string; en: string };
+    body: { fr: string; en: string }[];
+    /** L'encadré se termine par un lien vers les scénarios de trésorerie. */
+    scenarios?: boolean;
+  }[];
+  /**
    * Revenu connu d'une année, hors BP : reçu (`received`) ou sécurisé sans être
    * encore reçu (`secured`). Sur une année du BP, il remplace la prévision dans
    * les barres, en un seul montant (sa ventilation par poste n'est pas connue) ;
