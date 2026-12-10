@@ -19,8 +19,14 @@ import { PHASES, currentPhase, type Objective, type PhaseProof, type Phase, type
 // Chantiers réellement ouverts aujourd'hui bien que livrés plus tard : montrés
 // « en développement » à partir de la période courante, « en projet » avant.
 // Liste arrêtée avec Julien le 03/10/2026.
-// Starknet ajouté le 07/10/2026.
-const IN_DEVELOPMENT = new Set(["api-v1", "integration-sereel", "web3-admin", "cross-chain-stellar", "starknet"]);
+// Starknet ajouté le 07/10/2026, retiré de la roadmap le 10/12/2026.
+const IN_DEVELOPMENT = new Set(["integration-sereel", "cross-chain-stellar"]);
+
+// Briques d'une période à venir (au sens de TODAY) mais déjà en ligne : elles
+// gardent leurs statuts calculés, donc « intégré » à partir de leur période de
+// livraison et « en développement » sur celle d'avant. L'API v1 et l'espace
+// Web3 de l'admin, en ligne (Julien, 10/12/2026).
+const LIVE = new Set(["api-v1", "web3-admin"]);
 
 /**
  * État forcé par Julien (voir overrides.ts) : il s'applique de la période courante
@@ -34,7 +40,7 @@ function dataroomStatuses(o: Objective, override?: Status): Record<Phase, Status
       PHASES.map((p, i) => [p, i >= now ? override : override === "livre" ? o.statutsParPhase[p] : "prevu"])
     ) as Record<Phase, Status>;
   }
-  if (PHASES.indexOf(o.livreEn) <= now) return o.statutsParPhase;
+  if (PHASES.indexOf(o.livreEn) <= now || LIVE.has(o.id)) return o.statutsParPhase;
   const later: Status = IN_DEVELOPMENT.has(o.id) ? "en_cours" : "prevu";
   return Object.fromEntries(PHASES.map((p, i) => [p, i >= now ? later : "prevu"])) as Record<Phase, Status>;
 }

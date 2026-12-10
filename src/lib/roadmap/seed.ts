@@ -264,7 +264,8 @@ const RAW: Raw[] = [
   },
   {
     id: "liquidite-permissionnee", slug: "liquidite-permissionnee", titre: "Premiers souscripteurs on-chain", couche: "liquidite", moteur: "transverse", ordre: 0.5,
-    livreEn: "b2b", statutsForces: { b2c: "prevu", b2b: "en_cours" }, owner: null, dependances: ["api-v1"], note: "Permissionné, security token", aConfirmer: true,
+    // Livrée sur la période B2B (Julien, 10/12/2026) ; « en projet » avant.
+    livreEn: "b2b", statutsForces: { b2c: "prevu" }, owner: null, dependances: ["api-v1"], note: "Permissionné, security token", aConfirmer: true,
     briefTheorique: draft(
       "Ouvrir la souscription à des porteurs on-chain, dans un cadre permissionné.",
       "[Security token permissionné, liste d'adresses autorisées, règlement]",
@@ -380,9 +381,9 @@ const RAW: Raw[] = [
   {
     id: "plateforme-minah", slug: "plateforme-b2b", titre: "Plateforme B2B minah.io", couche: "produits", moteur: "dette_privee", ordre: 2,
     miseEnAvant: true,
-    // Côté data room, la plateforme reste « en développement » sur la période B2B :
-    // elle est en production, mais le périmètre B2B se construit encore (03/10/2026).
-    livreEn: "b2b", statutsForces: { b2b: "en_cours" }, owner: null, dependances: ["espace-b2c"], note: "Lancée fin sept. 2026", aConfirmer: false,
+    // Livrée sur la période B2B (Julien, 10/12/2026). Elle y est restée « en
+    // développement » côté data room du 03/10 au 10/12/2026.
+    livreEn: "b2b", owner: null, dependances: ["espace-b2c"], note: "Lancée fin sept. 2026", aConfirmer: false,
     dateDebut: "2026-06-01", dateFinCible: "2026-09-30",
     briefTheorique: draft(
       "Le point d'entrée des investisseurs professionnels : accès, KYC, souscription en ligne, portefeuille. Tout le reste de la roadmap s'y raccorde.",
@@ -707,24 +708,6 @@ const RAW: Raw[] = [
       partenaire: "Stellar",
     },
     partenaires: ["stellar"],
-    visibleDataroom: true,
-  },
-  {
-    id: "starknet", slug: "starknet", titre: "Starknet", couche: "rails", moteur: "transverse", ordre: 2,
-    // Intégration en cours (Julien, 07/10/2026) : livrée en API v1, montrée « en
-    // développement » dès la période courante (IN_DEVELOPMENT, public.ts).
-    livreEn: "api_v1", owner: null, dependances: [], note: "À confirmer", aConfirmer: true,
-    briefTheorique: draft(
-      "[Périmètre réel de Starknet à confirmer avec Erwan : rail d'émission secondaire ? expérimentation ?]",
-      "[à préciser]",
-    ),
-    capaciteDebloquee: "Un second rail disponible.",
-    briefInvestisseur: {
-      quoi: "Un second rail blockchain pour les stratégies Minah.",
-      pourquoi: "Minah choisit le rail le plus adapté à chaque stratégie.",
-      capacite: "Choix du rail par stratégie.",
-    },
-    partenaires: ["starknet"],
     visibleDataroom: true,
   },
   {

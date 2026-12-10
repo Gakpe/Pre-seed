@@ -62,14 +62,6 @@ export const PARTNERS: Partner[] = [
     logo: "/partners/canton.png",
   },
   {
-    id: "starknet",
-    nom: "Starknet",
-    url: "https://www.starknet.io",
-    role: { fr: "Second rail d'émission pour les stratégies Minah.", en: "Second issuance rail for Minah strategies." },
-    statut: "en_cours", depuis: "b2b", visibleDataroom: true,
-    logo: "/partners/logos/starknet.svg",
-  },
-  {
     id: "sereel",
     nom: "Sereel",
     url: "", // URL officielle à confirmer avant publication dataroom
