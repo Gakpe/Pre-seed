@@ -8,38 +8,51 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-# Périmètre Supabase
+# Base de données
 
-Le jeton `SUPABASE_ACCESS_TOKEN` est un jeton de **compte**, pas de projet : il
-ouvre quatre projets Supabase. Un seul relève de ce dépôt.
+MongoDB depuis le 26/12/2026 (Supabase avant). Deux bases sur un cluster Atlas
+propre au portail :
 
-| | Projet | Ref |
-| --- | --- | --- |
-| **Autorisé** | Pre-seed | `nuzklwegigoykemeznzw` |
-| Interdit | Paloneo | `anecaqvesjjkfmieuqkl` |
-| Interdit | Gakpe's Project | `ebvhusfooqjgcvyyrkin` |
-| Interdit | Minah_OS | `rguyocqjdmhzxzuehlha` |
+| Base | Usage |
+| --- | --- |
+| `preseed` | Production (variable `MONGODB_URI` d'Heroku) |
+| `preseed_dev` | Local (`MONGODB_URI` de `.env.local`), investisseurs fictifs |
 
-Toute requête à `api.supabase.com` doit porter le ref `nuzklwegigoykemeznzw`.
-Ne pas lister les projets de l'organisation, ne pas lire, modifier ou supprimer
-les trois autres, ne pas toucher aux réglages de l'organisation ni à la
-facturation. En cas de doute sur le périmètre d'une opération, demander avant
-d'agir.
+- Un `npm run dev` n'écrit donc plus dans les données des investisseurs, et
+  n'envoie aucun email : le code de connexion s'affiche dans le terminal.
+- `node scripts/db.mjs seed-dev` refait la base locale depuis les fiches et
+  réglages de production ; `export` copie la production dans
+  `.private/backups/` ; `indexes prod|dev` pose les index. **L'offre gratuite
+  d'Atlas ne garde aucune sauvegarde** : lancer `export` avant toute opération
+  large sur la production.
+- Les scripts de contenu (`captable`, `business-plan`) visent la production :
+  leur `push` met en ligne aussitôt.
+- La plateforme Minah a son propre cluster MongoDB, en production : ne pas s'y
+  connecter depuis ce dépôt sans accord explicite de Julien.
+
+**Rien dans la base ne protège les fiches.** Postgres appliquait lui-même la
+règle d'accès (RLS) ; MongoDB non. La règle est `canRead`
+(`src/lib/db/documents.ts`), et toute lecture faite pour un investisseur passe
+par `documentsFor` ou `documentFor`. `allDocuments` et `documentBySlug` rendent
+tout : admin, démo, ou contrôle fait par l'appelant. La personne connectée vient
+de `getSessionInvestor()`, jamais d'un identifiant reçu du navigateur. Une valeur
+reçue du navigateur est vérifiée comme texte avant d'entrer dans une requête : un
+objet y deviendrait un opérateur.
+
+Connexion par code email, investisseurs et admins : `docs/emails-auth.md`.
+
+# Projets Supabase interdits
+
+Le portail n'utilise plus Supabase. S'il reste un jeton de compte dans
+l'environnement, il ouvre d'autres projets, qui ne relèvent pas de ce dépôt :
+Paloneo (`anecaqvesjjkfmieuqkl`), Gakpe's Project (`ebvhusfooqjgcvyyrkin`) et
+Minah_OS (`rguyocqjdmhzxzuehlha`). Ne pas les lister, lire, modifier ou
+supprimer, ne pas toucher aux réglages de l'organisation ni à la facturation.
 
 Exception accordée par Julien le 25/09/2026, **ponctuelle et en lecture
 seule** : lire les emails de `fundraising_prospects` dans Minah_OS pour
-alimenter la liste des pré-approuvés du portail (`preapproved_investors`,
-`source = 'minah_os'`). Fait ce jour-là, 132 adresses. Toute nouvelle lecture
-de Minah_OS, y compris une synchronisation récurrente, demande un nouvel
-accord explicite.
-
-# Pas de base de développement
-
-Les clés de `.env.local` pointent sur la base de **production**. Un
-`npm run dev` lit et écrit les vraies données investisseurs. Seul l'état
-d'ouverture de la data room est séparé par environnement
-(`dataroom_status_dev` en local) ; tout le reste — investisseurs, documents,
-événements — est partagé avec la production.
+alimenter les pré-approuvés du portail. Fait ce jour-là, 132 adresses. Toute
+nouvelle lecture de Minah_OS demande un nouvel accord explicite.
 
 # Langage visuel de la zone investisseurs
 

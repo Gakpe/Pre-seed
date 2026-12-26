@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/lib/supabase/admin";
+import { getSetting, setSetting } from "@/lib/db/settings";
 import { deal } from "@/lib/deal";
 import { SITE_URL } from "@/lib/site";
 
@@ -176,12 +176,7 @@ export function normalizeTemplate(input: unknown): EmailTemplate | null {
 }
 
 export async function listEmailTemplates(): Promise<EmailTemplate[]> {
-  const { data } = await createAdminClient()
-    .from("app_settings")
-    .select("value")
-    .eq("key", SETTING_KEY)
-    .maybeSingle();
-  const list = (data?.value as { templates?: unknown } | null)?.templates;
+  const list = ((await getSetting(SETTING_KEY)) as { templates?: unknown } | null)?.templates;
   if (!Array.isArray(list)) return DEFAULT_TEMPLATES;
   return list
     .map(normalizeTemplate)
@@ -189,15 +184,5 @@ export async function listEmailTemplates(): Promise<EmailTemplate[]> {
 }
 
 export async function saveEmailTemplates(templates: EmailTemplate[]): Promise<void> {
-  const { error } = await createAdminClient()
-    .from("app_settings")
-    .upsert(
-      {
-        key: SETTING_KEY,
-        value: { templates },
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "key" }
-    );
-  if (error) throw new Error(error.message);
+  await setSetting(SETTING_KEY, { templates });
 }

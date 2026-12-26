@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/lib/supabase/admin";
+import { getSetting, setSetting } from "@/lib/db/settings";
 import { ROADMAP_OBJECTIVES } from "./seed";
 import type { Status } from "./types";
 
@@ -21,12 +21,7 @@ export function isObjectiveId(id: unknown): id is string {
 }
 
 export async function listStatusOverrides(): Promise<StatusOverrides> {
-  const { data } = await createAdminClient()
-    .from("app_settings")
-    .select("value")
-    .eq("key", SETTING_KEY)
-    .maybeSingle();
-  const raw = (data?.value as Record<string, unknown> | null) ?? {};
+  const raw = ((await getSetting(SETTING_KEY)) as Record<string, unknown> | null) ?? {};
   const out: StatusOverrides = {};
   for (const [id, status] of Object.entries(raw)) {
     if (isObjectiveId(id) && isStatus(status)) out[id] = status;
@@ -40,12 +35,6 @@ export async function setStatusOverride(id: string, status: Status | null): Prom
   const next = { ...current };
   if (status) next[id] = status;
   else delete next[id];
-  const { error } = await createAdminClient()
-    .from("app_settings")
-    .upsert(
-      { key: SETTING_KEY, value: next, updated_at: new Date().toISOString() },
-      { onConflict: "key" }
-    );
-  if (error) throw new Error(error.message);
+  await setSetting(SETTING_KEY, next);
   return next;
 }

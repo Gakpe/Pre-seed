@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { getSessionInvestor } from "@/lib/auth/session";
 import { getLocale } from "@/lib/i18n-server";
 import { t } from "@/lib/i18n";
 import { TrackingProvider } from "./tracking-provider";
@@ -17,7 +17,7 @@ export default async function InvestorsLayout({
   children,
 }: LayoutProps<"/investors">) {
   const locale = await getLocale();
-  // Mode démo : l'identité affichée vient du cookie signé, pas de Supabase.
+  // Mode démo : l'identité affichée vient du cookie signé, pas de la base.
   const demo = await getDemoSession();
 
   // Data room fermée ou en maintenance : seuls les admins et les démos passent.
@@ -39,24 +39,8 @@ export default async function InvestorsLayout({
       full_name: demo.name,
       entity: demo.entity,
     };
-  } else if (process.env.NEXT_PUBLIC_SUPABASE_URL) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      const { data } = await supabase
-        .from("investors")
-        .select("id, email, full_name, entity")
-        .eq("id", user.id)
-        .maybeSingle();
-      investor = data ?? {
-        id: user.id,
-        email: user.email ?? "",
-        full_name: null,
-        entity: null,
-      };
-    }
+  } else {
+    investor = await getSessionInvestor();
   }
 
   return (

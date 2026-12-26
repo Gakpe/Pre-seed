@@ -1,5 +1,5 @@
-import { createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
+import { sign, verifySignature } from "@/lib/secret";
 import type { Investor } from "@/lib/types";
 
 // Mode démo : un admin ouvre une session investisseur factice pour présenter
@@ -21,26 +21,15 @@ export type DemoSession = {
   onboarding: string | null;
 };
 
-function secret(): string {
-  return process.env.SUPABASE_SERVICE_ROLE_KEY ?? "minah-dev-secret";
-}
-
 export function signDemoToken(session: DemoSession): string {
   const payload = Buffer.from(JSON.stringify(session)).toString("base64url");
-  const sig = createHmac("sha256", secret()).update(payload).digest("hex");
-  return `${payload}.${sig}`;
+  return `${payload}.${sign("demo", payload)}`;
 }
 
 export function verifyDemoToken(token: string | undefined): DemoSession | null {
   if (!token) return null;
   const [payload, sig] = token.split(".");
-  if (!payload || !sig) return null;
-  const expected = createHmac("sha256", secret()).update(payload).digest("hex");
-  try {
-    if (!timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
-  } catch {
-    return null;
-  }
+  if (!payload || !sig || !verifySignature("demo", payload, sig)) return null;
   try {
     const parsed = JSON.parse(Buffer.from(payload, "base64url").toString());
     if (typeof parsed?.name !== "string") return null;

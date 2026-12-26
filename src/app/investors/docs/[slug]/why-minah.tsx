@@ -8,7 +8,7 @@ import { SectionTitle } from "./section-title";
 //
 // Le texte vit ici plutôt qu'en base : c'est une prise de position, arrêtée
 // mot à mot avec l'équipe, pas de la prose à éditer depuis l'admin. La fiche
-// est donc rendue sans le contenu Supabase (voir `richOnly` dans page.tsx).
+// est donc rendue sans le contenu de la base (voir `richOnly` dans page.tsx).
 
 const copy = {
   fr: {

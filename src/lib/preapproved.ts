@@ -1,12 +1,18 @@
-import { createAdminClient } from "@/lib/supabase/admin";
 import { isEmailShaped, normalizeEmail } from "@/lib/admin";
+import { iso } from "@/lib/db/client";
+import { approvePendingByEmail, listInvestors } from "@/lib/db/investors";
+import {
+  preapproved,
+  preapprovedRemoved,
+  type PreapprovedSource,
+} from "@/lib/db/preapproved";
 import type { InvestorStatus } from "@/lib/types";
 
 // Emails pré-approuvés : une inscription avec l'un d'eux est approuvée à la
-// création, sans passer par la file de validation. La décision est prise en
-// base (trigger handle_confirmed_user), ce module ne fait que tenir la liste.
+// création, sans passer par la file de validation. La décision est prise par
+// createInvestor (db/investors.ts), ce module tient la liste.
 
-export type PreapprovedSource = "admin" | "minah_os";
+export type { PreapprovedSource };
 
 export type Preapproved = {
   email: string;
@@ -40,45 +46,49 @@ export function parseEmails(input: string): { emails: string[]; rejected: string
 }
 
 export async function listPreapproved(): Promise<Preapproved[]> {
-  const admin = createAdminClient();
-  const [{ data: rows }, { data: investors }] = await Promise.all([
-    admin
-      .from("preapproved_investors")
-      .select("email, source, note, created_at")
-      .order("created_at", { ascending: false }),
-    admin.from("investors").select("email, status"),
+  const [rows, investors] = await Promise.all([
+    (await preapproved()).find().sort({ created_at: -1 }).toArray(),
+    listInvestors(),
   ]);
-  const statusByEmail = new Map(
-    ((investors ?? []) as { email: string; status: InvestorStatus }[]).map((i) => [
-      normalizeEmail(i.email),
-      i.status,
-    ])
-  );
-  return ((rows ?? []) as Omit<Preapproved, "investor_status">[]).map((r) => ({
-    ...r,
-    investor_status: statusByEmail.get(r.email) ?? null,
+  const statusByEmail = new Map(investors.map((i) => [i.email, i.status]));
+  return rows.map((r) => ({
+    email: r._id,
+    source: r.source,
+    note: r.note,
+    created_at: iso(r.created_at),
+    investor_status: statusByEmail.get(r._id) ?? null,
   }));
 }
 
+// Une adresse déjà présente garde sa ligne. Les comptes en attente à l'une de
+// ces adresses sont validés dans la foulée.
 export async function addPreapproved(
   emails: string[],
   note: string | null,
   source: PreapprovedSource = "admin"
 ): Promise<void> {
   if (emails.length === 0) return;
-  const { error } = await createAdminClient()
-    .from("preapproved_investors")
-    .upsert(
-      emails.map((email) => ({ email, source, note })),
-      { onConflict: "email", ignoreDuplicates: true }
-    );
-  if (error) throw new Error(error.message);
+  const created_at = new Date();
+  await (await preapproved()).bulkWrite(
+    emails.map((email) => ({
+      updateOne: {
+        filter: { _id: email },
+        update: { $setOnInsert: { source, note, created_at, level2_access: false } },
+        upsert: true,
+      },
+    }))
+  );
+  await (await preapprovedRemoved()).deleteMany({ _id: { $in: emails } });
+  await approvePendingByEmail(emails);
 }
 
 export async function removePreapproved(email: string): Promise<void> {
-  const { error } = await createAdminClient()
-    .from("preapproved_investors")
-    .delete()
-    .eq("email", normalizeEmail(email));
-  if (error) throw new Error(error.message);
+  const _id = normalizeEmail(email);
+  await (await preapproved()).deleteOne({ _id });
+  // Garde la trace du retrait : un ajout en lot ne doit pas la ramener.
+  await (await preapprovedRemoved()).updateOne(
+    { _id },
+    { $set: { removed_by: "admin", removed_at: new Date() } },
+    { upsert: true }
+  );
 }

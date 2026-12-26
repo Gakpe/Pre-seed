@@ -1,5 +1,12 @@
 # Intégration Yao — portail investisseurs Minah
 
+> **Coupé depuis le 26/12/2026.** Le portail est passé de Supabase à MongoDB : le worker d'alertes
+> et les skills `minah-portail` et `minah-preapprouves`, qui interrogeaient l'API Supabase, ne
+> répondent plus. En attendant, le portail envoie lui-même par email à Julien les inscriptions et
+> les intérêts (`src/lib/db/notifications.ts`), et les questions aux fondateurs. Il continue de
+> remplir la collection `notifications` dans la même forme, `processed_at` compris : le worker peut
+> reprendre en la lisant par MongoDB. Ce qui suit décrit l'ancienne intégration.
+
 Yao (Chief of Staff) se connecte à la base Supabase du portail avec la **clé
 service role** (`SUPABASE_SERVICE_ROLE_KEY`, la clé `sb_secret_...` du projet
 `nuzklwegigoykemeznzw`). Cette clé bypasse RLS : lecture de tout, écriture

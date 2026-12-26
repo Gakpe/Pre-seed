@@ -2,14 +2,13 @@ import { listAdmins } from "@/lib/admin";
 import { buildVisitRhythm, formatGap, type VisitRhythm } from "@/lib/activity";
 import { sendBatch } from "@/lib/email";
 import { formatDuration } from "@/lib/format";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { listEvents, listStats } from "@/lib/db/events";
 import type { Investor, InvestorStats } from "@/lib/types";
 import { SITE_URL } from "@/lib/site";
 
 // Une question posée depuis le widget part aussi par email aux fondateurs
 // (socle ADMIN_EMAILS), avec le texte complet et un brief de la personne :
-// qui elle est, depuis quand elle est là, ce qu'elle a regardé. Slack et
-// Telegram reçoivent l'alerte courte par la file notifications, voir docs/yao.md.
+// qui elle est, depuis quand elle est là, ce qu'elle a regardé.
 
 
 const dateFmt = new Intl.DateTimeFormat("fr-FR", {
@@ -129,7 +128,7 @@ ${questionsHtml}
 // la question est déjà enregistrée, un email manqué ne doit pas la faire
 // passer pour perdue côté investisseur.
 export async function mailQuestionsToTeam(
-  investorId: string,
+  investor: Investor,
   questions: string[]
 ): Promise<void> {
   try {
@@ -138,44 +137,25 @@ export async function mailQuestionsToTeam(
       .map((a) => a.email);
     if (recipients.length === 0) return;
 
-    const admin = createAdminClient();
-    const [{ data: investor }, { data: stats }, { data: sessions }, { data: clicks }] =
-      await Promise.all([
-        admin.from("investors").select("*").eq("id", investorId).maybeSingle(),
-        admin
-          .from("investor_stats")
-          .select("*")
-          .eq("investor_id", investorId)
-          .maybeSingle(),
-        admin
-          .from("events")
-          .select("session_id, created_at")
-          .eq("investor_id", investorId)
-          .order("created_at"),
-        admin
-          .from("events")
-          .select("label, created_at")
-          .eq("investor_id", investorId)
-          .eq("type", "docsend_click")
-          .order("created_at", { ascending: false }),
-      ]);
-    if (!investor) return;
+    const [[stats], events] = await Promise.all([
+      listStats(investor.id),
+      listEvents(investor.id),
+    ]);
 
     const documents = [
       ...new Set(
-        ((clicks ?? []) as { label: string | null }[])
-          .map((c) => c.label)
+        events
+          .filter((e) => e.type === "docsend_click")
+          .map((e) => e.label)
           .filter((l): l is string => Boolean(l))
       ),
     ];
 
     const mail = buildQuestionMail(
       {
-        investor: investor as Investor,
-        stats: (stats as InvestorStats | null) ?? null,
-        rhythm: buildVisitRhythm(
-          (sessions ?? []) as { session_id: string | null; created_at: string }[]
-        ),
+        investor,
+        stats: stats ?? null,
+        rhythm: buildVisitRhythm(events),
         documents,
       },
       questions
@@ -185,7 +165,7 @@ export async function mailQuestionsToTeam(
       recipients.map((to) => ({ to, ...mail }))
     );
     if (failed > 0) {
-      console.error(`question-mail : ${failed} envoi(s) en échec pour ${investorId}`);
+      console.error(`question-mail : ${failed} envoi(s) en échec pour ${investor.id}`);
     }
   } catch (e) {
     console.error("question-mail :", e instanceof Error ? e.message : e);

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/admin";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { allDocuments } from "@/lib/db/documents";
+import { listInvestors } from "@/lib/db/investors";
 import {
   DEFAULT_FOCUS,
   listOnboardings,
@@ -9,28 +10,22 @@ import {
 } from "@/lib/onboarding";
 import { listPreapproved } from "@/lib/preapproved";
 import { RETIRED_SLUGS, UNAVAILABLE_SLUGS } from "@/lib/retired-docs";
-import type { DocumentRow, InvestorStatus } from "@/lib/types";
 import { OnboardingPanel, type DocOption, type OnboardingView } from "./onboarding-panel";
 
 export const metadata = { title: "Onboarding, Minah" };
 
 export default async function OnboardingPage() {
   await requireAdmin();
-  const admin = createAdminClient();
-  const [list, preapproved, { data: docRows }, { data: investors }] = await Promise.all([
+  const [list, preapproved, docRows, investors] = await Promise.all([
     listOnboardings(),
     listPreapproved(),
-    admin.from("documents").select("*").order("sort_order"),
-    admin.from("investors").select("email, status, level2_access"),
+    allDocuments(),
+    listInvestors(),
   ]);
-  const docs = ((docRows ?? []) as DocumentRow[]).filter(
+  const docs = docRows.filter(
     (d) => !RETIRED_SLUGS.has(d.slug) && !UNAVAILABLE_SLUGS.has(d.slug)
   );
-  const byEmail = new Map(
-    ((investors ?? []) as { email: string; status: InvestorStatus; level2_access: boolean }[]).map(
-      (i) => [i.email.toLowerCase(), i]
-    )
-  );
+  const byEmail = new Map(investors.map((i) => [i.email, i]));
   const preapprovedSet = new Set(preapproved.map((p) => p.email));
 
   // L'aperçu rejoue ce que la personne verra : son niveau, plus ce qu'on lui
@@ -72,8 +67,8 @@ export default async function OnboardingPage() {
         la remplace pour une adresse : un message à son intention, les fiches
         mises en avant dans l&apos;ordre choisi, et
         des fiches de niveau 2 ouvertes pour elle seule, sans ouvrir le reste du
-        niveau. L&apos;ouverture est appliquée en base, pas seulement à
-        l&apos;affichage.
+        niveau. L&apos;ouverture est appliquée côté serveur, pas
+        seulement à l&apos;affichage.
       </p>
       <OnboardingPanel views={views} docs={options} defaultFocus={DEFAULT_FOCUS} />
     </main>

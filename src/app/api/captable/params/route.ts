@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/lib/supabase/admin";
+import { setSetting } from "@/lib/db/settings";
 import { getAdminEmail } from "@/lib/admin";
 
 // Sauvegarde des paramètres de la cap table (admins uniquement).
@@ -17,12 +17,7 @@ export async function POST(request: Request) {
     return new Response(null, { status: 400 });
   }
 
-  const { error } = await createAdminClient().from("app_settings").upsert({
-    key: "captable_params",
-    value: params,
-    updated_at: new Date().toISOString(),
-  });
-  if (error) return new Response(null, { status: 500 });
+  await setSetting("captable_params", params);
 
   return new Response(null, { status: 204 });
 }

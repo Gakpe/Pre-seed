@@ -1,8 +1,9 @@
-import { createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { getSessionInvestor } from "@/lib/auth/session";
+import { hasDb } from "@/lib/db/client";
+import { getSetting, setSetting } from "@/lib/db/settings";
+import { sign, verifySignature } from "@/lib/secret";
 
 export const ADMIN_COOKIE = "minah_admin";
 
@@ -15,10 +16,6 @@ export const ADMIN_COOKIE = "minah_admin";
 const ADMIN_SETTING_KEY = "admin_emails";
 
 export type AdminEntry = { email: string; source: "env" | "db" };
-
-function secret(): string {
-  return process.env.SUPABASE_SERVICE_ROLE_KEY ?? "minah-dev-secret";
-}
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -36,14 +33,9 @@ function envAdmins(): string[] {
 }
 
 async function dbAdmins(): Promise<string[]> {
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return [];
+  if (!hasDb()) return [];
   try {
-    const { data } = await createAdminClient()
-      .from("app_settings")
-      .select("value")
-      .eq("key", ADMIN_SETTING_KEY)
-      .maybeSingle();
-    const list = (data?.value as { emails?: unknown } | null)?.emails;
+    const list = ((await getSetting(ADMIN_SETTING_KEY)) as { emails?: unknown } | null)?.emails;
     if (!Array.isArray(list)) return [];
     return list
       .filter((e): e is string => typeof e === "string")
@@ -88,22 +80,12 @@ export async function removeAdmin(email: string): Promise<void> {
 }
 
 async function saveDbAdmins(emails: string[]): Promise<void> {
-  await createAdminClient()
-    .from("app_settings")
-    .upsert(
-      {
-        key: ADMIN_SETTING_KEY,
-        value: { emails },
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "key" }
-    );
+  await setSetting(ADMIN_SETTING_KEY, { emails });
 }
 
 export function signAdminToken(email: string): string {
   const payload = Buffer.from(normalizeEmail(email)).toString("base64url");
-  const sig = createHmac("sha256", secret()).update(payload).digest("hex");
-  return `${payload}.${sig}`;
+  return `${payload}.${sign("admin", payload)}`;
 }
 
 // Vérifie uniquement la signature, l'appartenance à la whitelist est
@@ -112,28 +94,15 @@ export function signAdminToken(email: string): string {
 function readAdminToken(token: string | undefined): string | null {
   if (!token) return null;
   const [payload, sig] = token.split(".");
-  if (!payload || !sig) return null;
-  const expected = createHmac("sha256", secret()).update(payload).digest("hex");
-  try {
-    if (!timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
-  } catch {
-    return null;
-  }
+  if (!payload || !sig || !verifySignature("admin", payload, sig)) return null;
   return Buffer.from(payload, "base64url").toString();
 }
 
-// Email admin de la requête courante : session Supabase (email whitelisté)
+// Email admin de la requête courante : session investisseur (email whitelisté)
 // ou cookie posé par /admin/login. Null sinon.
 export async function getAdminEmail(): Promise<string | null> {
-  if (process.env.NEXT_PUBLIC_SUPABASE_URL) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user && (await isAdminEmail(user.email))) {
-      return normalizeEmail(user.email!);
-    }
-  }
+  const investor = await getSessionInvestor();
+  if (investor && (await isAdminEmail(investor.email))) return investor.email;
   const cookieStore = await cookies();
   const email = readAdminToken(cookieStore.get(ADMIN_COOKIE)?.value);
   return email && (await isAdminEmail(email)) ? normalizeEmail(email) : null;

@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { closeSession } from "@/lib/auth/session";
 import { ADMIN_COOKIE } from "@/lib/admin";
 import { DEMO_COOKIE } from "@/lib/demo";
 import { requestOrigin } from "@/lib/request-origin";
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  await closeSession();
 
   // Destination après la sortie : « / » par défaut, ou le chemin passé par le
   // formulaire (la barre admin renvoie sur /admin/login, pour se reconnecter
@@ -20,7 +19,7 @@ export async function POST(request: Request) {
     status: 303,
   });
 
-  // Se déconnecter ferme les trois portes, pas seulement la session Supabase.
+  // Se déconnecter ferme les trois portes, pas seulement la session investisseur.
   // Le cookie admin vit sept jours et le cookie de démonstration quatre heures :
   // tant qu'ils restaient posés, la barre admin continuait de s'afficher et ses
   // pages de répondre, et une démonstration laissée ouverte donnait la data room

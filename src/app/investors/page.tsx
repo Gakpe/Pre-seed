@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { getSessionInvestor } from "@/lib/auth/session";
+import { hasDb } from "@/lib/db/client";
+import { recordEvent } from "@/lib/db/events";
 import { getLocale } from "@/lib/i18n-server";
 import { t } from "@/lib/i18n";
 import { RequestAccessForm } from "./request-access-form";
@@ -28,19 +29,16 @@ export default async function InvestorsPage({
   // ?demo=1 depuis l'espace admin : formulaire sans code, réservé aux admins.
   const demo = params.demo === "1" && (await getAdminEmail()) !== null;
 
-  if (!demo && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) redirect(next ?? "/investors/home");
+  if (!demo && hasDb()) {
+    if (await getSessionInvestor()) redirect(next ?? "/investors/home");
 
     // Lien personnalisé : trace l'arrivée même sans inscription (event anonyme).
-    if (ref && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      await createAdminClient()
-        .from("events")
-        .insert({ type: "page_view", path: "/investors", ref })
-        .then(() => {});
+    if (ref) {
+      await recordEvent(null, {
+        type: "page_view",
+        path: "/investors",
+        ref: ref.slice(0, 200),
+      }).catch(() => {});
     }
   }
 

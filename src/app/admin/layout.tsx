@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getDataRoomStatus } from "@/lib/dataroom";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { countPendingInvestors } from "@/lib/db/investors";
 import { getDemoSession } from "@/lib/demo";
 import { getAdminEmail } from "@/lib/admin";
 import { DemoBar } from "../investors/demo-bar";
@@ -33,10 +33,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
 
   // Compte en attente affiché dans la barre : sans ça, un inscrit peut attendre
   // simplement parce que personne n'a pensé à ouvrir la page de validation.
-  const { count: pendingCount } = await createAdminClient()
-    .from("investors")
-    .select("id", { count: "exact", head: true })
-    .eq("status", "pending");
+  const pendingCount = await countPendingInvestors();
 
   return (
     <div className="flex flex-1 flex-col">

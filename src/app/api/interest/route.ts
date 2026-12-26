@@ -1,7 +1,8 @@
-import { createClient } from "@/lib/supabase/server";
+import { getSessionInvestor } from "@/lib/auth/session";
 import { getDemoSession } from "@/lib/demo";
 import { dataRoomBlocked } from "@/lib/dataroom";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { recordEvent } from "@/lib/db/events";
+import { expressInterest } from "@/lib/db/investors";
 
 export async function POST(request: Request) {
   // L'intérêt d'une démo vit dans le cookie de démo, pas en base.
@@ -18,26 +19,13 @@ export async function POST(request: Request) {
   const tranche = typeof body.tranche === "string" ? body.tranche.slice(0, 100) : null;
   if (!tranche) return new Response(null, { status: 400 });
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return new Response(null, { status: 401 });
+  const investor = await getSessionInvestor();
+  if (!investor) return new Response(null, { status: 401 });
 
   // Enregistre l'intention seulement : l'ouverture du niveau 2 est validée
-  // manuellement par l'équipe (depuis /admin ou en répondant à Yao).
-  const admin = createAdminClient();
-  const { error } = await admin
-    .from("investors")
-    .update({
-      interest_expressed_at: new Date().toISOString(),
-      interest_tranche: tranche,
-    })
-    .eq("id", user.id);
-  if (error) return new Response(null, { status: 500 });
-
-  await admin.from("events").insert({
-    investor_id: user.id,
+  // manuellement par l'équipe, depuis /admin.
+  await expressInterest(investor, tranche);
+  await recordEvent(investor, {
     type: "cta_click",
     path: "/investors/home",
     label: `interet:${tranche}`,

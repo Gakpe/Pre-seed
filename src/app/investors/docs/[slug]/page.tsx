@@ -2,8 +2,9 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { getSessionInvestor } from "@/lib/auth/session";
+import { documentBySlug, documentFor } from "@/lib/db/documents";
+import { listKupandaInterests } from "@/lib/db/requests";
 import { getDemoSession } from "@/lib/demo";
 import { getOnboarding } from "@/lib/onboarding";
 import { OWN_PAGE_SLUGS } from "@/lib/own-pages";
@@ -60,21 +61,18 @@ export default async function DocPage({
   // fiches en pause sont en plus ouvertes à toute session démo, à son niveau
   // (DEMO_OPEN_SLUGS).
   const teamPreview = UNAVAILABLE_SLUGS.has(slug) && Boolean(await getAdminEmail());
-  const teamDoc = async () =>
-    (await createAdminClient().from("documents").select("*").eq("slug", slug).maybeSingle())
-      .data as DocumentRow | null;
   if (teamPreview) {
-    doc = await teamDoc();
+    doc = await documentBySlug(slug);
   } else if (demo) {
-    // Pas de session Supabase en démo : service role + filtrage de niveau à la
-    // main, ouvertures de l'onboarding rejoué comprises.
-    const [{ data }, onboarding] = await Promise.all([
-      createAdminClient().from("documents").select("*").eq("slug", slug).maybeSingle(),
+    // Pas de compte en démo : filtrage de niveau à la main, ouvertures de
+    // l'onboarding rejoué comprises.
+    const [stored, onboarding] = await Promise.all([
+      documentBySlug(slug),
       demo.onboarding ? getOnboarding(demo.onboarding) : null,
     ]);
     // Brouillon : défini dans le code tant qu'il n'est pas en base.
     const draft = DRAFT_DOCS.find((d) => d.slug === slug);
-    const row = (data as DocumentRow | null) ?? (draft ? (draftRow(draft) as DocumentRow) : null);
+    const row = stored ?? (draft ? (draftRow(draft) as DocumentRow) : null);
     doc =
       row &&
       (row.access_level <= (demo.level2 ? 2 : 1) ||
@@ -83,55 +81,26 @@ export default async function DocPage({
         : null;
     ddLevel2 = demo.level2;
   } else {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    {
-      if (!user) redirect("/investors");
+    const investor = await getSessionInvestor();
+    if (!investor) redirect("/investors");
 
-      // RLS : renvoie null si le document n'est pas visible pour ce statut/niveau.
-      const { data } = await supabase
-        .from("documents")
-        .select("*")
-        .eq("slug", slug)
-        .maybeSingle();
-      doc = data as DocumentRow | null;
-      // Brouillon ouvert à cette personne par son onboarding (« rien que pour
-      // vous ») : il n'est pas en base, la RLS ne le renvoie donc pas.
-      const draft = DRAFT_DOCS.find((d) => d.slug === slug);
-      if (!doc && draft && user.email) {
-        const mine = await getOnboarding(user.email);
-        if (mine?.unlocked_slugs.includes(slug)) {
-          doc = draftRow(draft) as DocumentRow;
-          privateDraft = true;
-        }
-      }
-
-      if (slug === "term-sheet-kupanda") {
-        // Table sans policy : lecture avec la clé service, filtrée sur la personne.
-        const { data: last } = await createAdminClient()
-          .from("kupanda_interests")
-          .select("tranche, created_at")
-          .eq("investor_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        kupandaInterest = last;
-      }
-
-      if (slug === "kupanda-due-diligence") {
-        // RLS : la personne ne lit que sa propre ligne. Une fiche ouverte « rien
-        // que pour vous » ne donne pas le niveau 2 : ses documents confidentiels
-        // restent fermés tant que le niveau 2 ne l'est pas.
-        const { data: me } = await supabase
-          .from("investors")
-          .select("level2_access")
-          .eq("id", user.id)
-          .maybeSingle();
-        ddLevel2 = me?.level2_access === true;
-      }
+    const unlocked = (await getOnboarding(investor.email))?.unlocked_slugs ?? [];
+    // Null si la fiche n'est pas ouverte à ce statut et à ce niveau.
+    doc = await documentFor(investor, slug, unlocked);
+    // Brouillon ouvert à cette personne par son onboarding (« rien que pour
+    // vous ») : il n'est pas en base. Compte validé seulement.
+    const draft = DRAFT_DOCS.find((d) => d.slug === slug);
+    if (!doc && draft && investor.status === "approved" && unlocked.includes(slug)) {
+      doc = draftRow(draft) as DocumentRow;
+      privateDraft = true;
     }
+
+    if (slug === "term-sheet-kupanda") {
+      kupandaInterest = (await listKupandaInterests(investor.id))[0] ?? null;
+    }
+    // Une fiche ouverte « rien que pour vous » ne donne pas le niveau 2 : ses
+    // documents confidentiels restent fermés tant que le niveau 2 ne l'est pas.
+    ddLevel2 = investor.level2_access;
   }
   if (!doc || RETIRED_SLUGS.has(doc.slug)) notFound();
   // Brouillon : ouvert dans une session démo (ouverte par un admin), jamais

@@ -46,7 +46,7 @@ export type DocumentRow = {
 export type NoteKind = "note" | "fomo";
 
 export type InvestorNote = {
-  id: number;
+  id: string;
   investor_id: string;
   kind: NoteKind;
   body: string;
@@ -63,7 +63,7 @@ export type EventType =
 
 // Intérêt pour l'obligation Kupanda, une ligne par manifestation.
 export type KupandaInterest = {
-  id: number;
+  id: string;
   investor_id: string;
   tranche: string;
   created_at: string;

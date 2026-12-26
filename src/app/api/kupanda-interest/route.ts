@@ -1,11 +1,12 @@
-import { createClient } from "@/lib/supabase/server";
+import { getSessionInvestor } from "@/lib/auth/session";
 import { getDemoSession } from "@/lib/demo";
 import { dataRoomBlocked } from "@/lib/dataroom";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { recordEvent } from "@/lib/db/events";
+import { addKupandaInterest } from "@/lib/db/requests";
 import { isKupandaTranche } from "@/lib/kupanda";
 
 // Intérêt pour Kupanda, depuis le bas de la term sheet. Enregistre la tranche,
-// l'insertion déclenche l'alerte Yao. Rien d'autre ne change côté accès.
+// l'enregistrement alerte l'équipe. Rien d'autre ne change côté accès.
 export async function POST(request: Request) {
   // En démo, le formulaire se joue à l'écran seulement : rien en base.
   if (await getDemoSession()) return new Response(null, { status: 403 });
@@ -20,20 +21,11 @@ export async function POST(request: Request) {
   if (!isKupandaTranche(body.tranche)) return new Response(null, { status: 400 });
   const tranche = body.tranche;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return new Response(null, { status: 401 });
+  const investor = await getSessionInvestor();
+  if (!investor) return new Response(null, { status: 401 });
 
-  const admin = createAdminClient();
-  const { error } = await admin
-    .from("kupanda_interests")
-    .insert({ investor_id: user.id, tranche });
-  if (error) return new Response(null, { status: 500 });
-
-  await admin.from("events").insert({
-    investor_id: user.id,
+  await addKupandaInterest(investor, tranche);
+  await recordEvent(investor, {
     type: "cta_click",
     path: "/investors/docs/term-sheet-kupanda",
     label: `kupanda:${tranche}`,

@@ -1,4 +1,5 @@
-import { createAdminClient } from "@/lib/supabase/admin";
+import { hasDb } from "@/lib/db/client";
+import { getSetting } from "@/lib/db/settings";
 import type { Bi } from "@/lib/kupanda-dd";
 
 // Les documents de la fiche « Due diligence Kupanda » : titres, niveaux et
@@ -7,8 +8,8 @@ import type { Bi } from "@/lib/kupanda-dd";
 //
 // Rien de tout cela n'est dans le code : le dépôt GitHub est public, et un lien
 // de niveau 2 ne doit jamais partir vers une personne de niveau 1. La liste vit
-// dans app_settings (clé `kupanda_documents`), lisible avec la seule clé
-// service ; cette fonction la lit côté serveur et retire les liens que la
+// dans app_settings (clé `kupanda_documents`), lisible du seul
+// serveur ; cette fonction la lit côté serveur et retire les liens que la
 // personne n'a pas le droit d'ouvrir avant de passer la liste à la page.
 //
 // Forme de la valeur en base, un tableau dans l'ordre d'affichage :
@@ -75,13 +76,8 @@ function parse(value: unknown): Omit<KupandaDoc, "state">[] {
  * niveau 2 de la data room (ou la session démo le rejoue).
  */
 export async function getKupandaDocuments(level2: boolean): Promise<KupandaDoc[]> {
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return [];
-  const { data } = await createAdminClient()
-    .from("app_settings")
-    .select("value")
-    .eq("key", KUPANDA_DOCS_SETTING_KEY)
-    .maybeSingle();
-  return parse(data?.value).map((doc) => {
+  if (!hasDb()) return [];
+  return parse(await getSetting(KUPANDA_DOCS_SETTING_KEY)).map((doc) => {
     if (doc.level === 2 && !level2) return { ...doc, state: "locked" as const, links: {} };
     const hasLink = Boolean(doc.links.fr || doc.links.en);
     return { ...doc, state: hasLink ? ("open" as const) : ("soon" as const) };

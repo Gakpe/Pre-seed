@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { approvePending, setLevel2, setStatus } from "@/lib/db/investors";
+import { addNote, deleteNote } from "@/lib/db/notes";
 import { sendBatch } from "@/lib/email";
 import { SITE_URL } from "@/lib/site";
 import { getAdminEmail, isOwner, requireAdmin } from "@/lib/admin";
@@ -14,8 +15,7 @@ export async function setInvestorStatus(
   await requireAdmin();
   if (!["pending", "approved", "blocked"].includes(status)) return;
 
-  const admin = createAdminClient();
-  await admin.from("investors").update({ status }).eq("id", investorId);
+  await setStatus(investorId, status);
 
   revalidatePath("/admin");
   revalidatePath(`/admin/investors/${investorId}`);
@@ -30,17 +30,10 @@ export async function setInvestorStatus(
 export async function approveInvestor(investorId: string) {
   await requireAdmin();
 
-  const admin = createAdminClient();
-  const { data } = await admin
-    .from("investors")
-    .update({ status: "approved" })
-    .eq("id", investorId)
-    .eq("status", "pending")
-    .select("email, full_name")
-    .maybeSingle();
+  const data = await approvePending(investorId);
 
   // Rien mis à jour : le compte n'était pas en attente, pas d'email.
-  if (data?.email) {
+  if (data) {
     const url = `${SITE_URL}/investors/home`;
     await sendBatch([
       {
@@ -73,11 +66,7 @@ export async function setLevel2Access(investorId: string, granted: boolean) {
     throw new Error("L'ouverture du niveau 2 est réservée à Julien.");
   }
 
-  const admin = createAdminClient();
-  await admin
-    .from("investors")
-    .update({ level2_access: granted })
-    .eq("id", investorId);
+  await setLevel2(investorId, granted);
 
   revalidatePath("/admin");
   revalidatePath(`/admin/investors/${investorId}`);
@@ -98,8 +87,7 @@ export async function addInvestorNote(
     .slice(0, 4000);
   if (!body) return;
 
-  const admin = createAdminClient();
-  await admin.from("investor_notes").insert({
+  await addNote({
     investor_id: investorId,
     kind,
     body,
@@ -109,15 +97,10 @@ export async function addInvestorNote(
   revalidatePath(`/admin/investors/${investorId}`);
 }
 
-export async function deleteInvestorNote(investorId: string, noteId: number) {
+export async function deleteInvestorNote(investorId: string, noteId: string) {
   await requireAdmin();
 
-  const admin = createAdminClient();
-  await admin
-    .from("investor_notes")
-    .delete()
-    .eq("id", noteId)
-    .eq("investor_id", investorId);
+  await deleteNote(investorId, noteId);
 
   revalidatePath(`/admin/investors/${investorId}`);
 }

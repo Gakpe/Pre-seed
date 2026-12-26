@@ -1,4 +1,5 @@
-import { createAdminClient } from "@/lib/supabase/admin";
+import { collection, hasDb, iso } from "@/lib/db/client";
+import { hasOpenedDocument } from "@/lib/db/events";
 import { normalizeEmail } from "@/lib/admin";
 import { docFields, type Locale } from "@/lib/i18n";
 import { OWN_PAGE_SLUGS } from "@/lib/own-pages";
@@ -11,8 +12,7 @@ import type { DocumentRow } from "@/lib/types";
 // Minah ? », puis le rendez-vous. Une ligne de la table `onboardings` le remplace
 // pour une personne précise : un message à son intention, ses fiches mises en
 // avant, et des fiches ouvertes au-dessus de son niveau. L'ouverture est
-// appliquée en base (RLS, document_unlocked_for_me) ; ce module ne fait que
-// lire et écrire la table, avec la clé service.
+// appliquée par canRead (db/documents.ts) ; ce module lit et écrit la table.
 
 export type Onboarding = {
   email: string;
@@ -37,14 +37,25 @@ export type OnboardingInput = {
 // L'accueil par défaut met en lumière « Pourquoi Minah ? » (voir welcome.tsx).
 export const DEFAULT_FOCUS = ["pourquoi-minah"];
 
+type OnboardingDoc = Omit<Onboarding, "email" | "created_at" | "updated_at"> & {
+  /** L'adresse, en minuscules. */
+  _id: string;
+  created_at: Date;
+  updated_at: Date;
+};
+
+const onboardings = () => collection<OnboardingDoc>("onboardings");
+const toOnboarding = ({ _id, created_at, updated_at, ...o }: OnboardingDoc): Onboarding => ({
+  email: _id,
+  ...o,
+  created_at: iso(created_at),
+  updated_at: iso(updated_at),
+});
+
 export async function getOnboarding(email: string): Promise<Onboarding | null> {
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
-  const { data } = await createAdminClient()
-    .from("onboardings")
-    .select("*")
-    .eq("email", normalizeEmail(email))
-    .maybeSingle();
-  return (data as Onboarding | null) ?? null;
+  if (!hasDb()) return null;
+  const doc = await (await onboardings()).findOne({ _id: normalizeEmail(email) });
+  return doc ? toOnboarding(doc) : null;
 }
 
 // Vrai si la personne a déjà parcouru la data room : une fiche ouverte ou un
@@ -54,40 +65,28 @@ export async function getOnboarding(email: string): Promise<Onboarding | null> {
 // Dans le doute (erreur de lecture), on considère la data room parcourue :
 // mieux vaut une visite manquée qu'imposée à un habitué.
 export async function hasExploredDataRoom(investorId: string): Promise<boolean> {
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return true;
-  const { count, error } = await createAdminClient()
-    .from("events")
-    .select("id", { count: "exact", head: true })
-    .eq("investor_id", investorId)
-    .or("type.eq.docsend_click,path.like./investors/docs/%");
-  if (error) return true;
-  return (count ?? 0) > 0;
+  try {
+    return await hasOpenedDocument(investorId);
+  } catch {
+    return true;
+  }
 }
 
 export async function listOnboardings(): Promise<Onboarding[]> {
-  const { data } = await createAdminClient()
-    .from("onboardings")
-    .select("*")
-    .order("updated_at", { ascending: false });
-  return (data as Onboarding[] | null) ?? [];
+  return (await (await onboardings()).find().sort({ updated_at: -1 }).toArray()).map(toOnboarding);
 }
 
-export async function saveOnboarding(input: OnboardingInput): Promise<void> {
-  const { error } = await createAdminClient()
-    .from("onboardings")
-    .upsert(
-      { ...input, email: normalizeEmail(input.email), updated_at: new Date().toISOString() },
-      { onConflict: "email" }
-    );
-  if (error) throw new Error(error.message);
+export async function saveOnboarding({ email, ...input }: OnboardingInput): Promise<void> {
+  const now = new Date();
+  await (await onboardings()).updateOne(
+    { _id: normalizeEmail(email) },
+    { $set: { ...input, updated_at: now }, $setOnInsert: { created_at: now } },
+    { upsert: true }
+  );
 }
 
 export async function deleteOnboarding(email: string): Promise<void> {
-  const { error } = await createAdminClient()
-    .from("onboardings")
-    .delete()
-    .eq("email", normalizeEmail(email));
-  if (error) throw new Error(error.message);
+  await (await onboardings()).deleteOne({ _id: normalizeEmail(email) });
 }
 
 // Message à afficher : l'anglais retombe sur le français.
@@ -111,7 +110,7 @@ export type WelcomeStep = {
 };
 
 // Les étapes de l'accueil, à partir des fiches que la personne voit déjà (la
-// RLS a filtré `docs`) : une fiche mise en avant mais invisible pour elle est
+// règle d'accès a filtré `docs`) : une fiche mise en avant mais invisible pour elle est
 // simplement omise, l'accueil ne promet rien qu'il n'ouvre pas.
 export function welcomeSteps(
   docs: DocumentRow[],

@@ -1,39 +1,20 @@
-import { readFile } from "fs/promises";
-import path from "path";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { getSessionInvestor } from "@/lib/auth/session";
+import { getSetting } from "@/lib/db/settings";
+import { loadPrivateHtml } from "@/lib/private-html";
 import { getAdminEmail } from "@/lib/admin";
 import { getDemoSession } from "@/lib/demo";
 import { dataRoomBlocked } from "@/lib/dataroom";
 import { cookies } from "next/headers";
 import { getLocale } from "@/lib/i18n-server";
 import { DEMO_OPEN_SLUGS, UNAVAILABLE_SLUGS } from "@/lib/retired-docs";
-import type { Investor } from "@/lib/types";
 
 // Le HTML de la cap table (moteur, textes, hypothèses, notes de travail) n'est
 // pas dans le dépôt : le dépôt GitHub est public, et c'est la table de
 // capitalisation de la société. Il vit dans app_settings, clé `captable_html`,
-// lisible avec la seule clé service. `scripts/captable.mjs` le synchronise avec
+// jamais servie ailleurs qu'ici. `scripts/captable.mjs` le synchronise avec
 // une copie de travail locale, `.private/captable.html` (ignorée par git), que
 // `next dev` sert en priorité pour voir ses modifications sans les publier.
 const HTML_SETTING_KEY = "captable_html";
-
-async function loadSource(): Promise<string | null> {
-  if (process.env.NODE_ENV === "development") {
-    try {
-      return await readFile(path.join(process.cwd(), ".private", "captable.html"), "utf8");
-    } catch {
-      // pas de copie locale : on lit la base, comme en production
-    }
-  }
-  const { data } = await createAdminClient()
-    .from("app_settings")
-    .select("value")
-    .eq("key", HTML_SETTING_KEY)
-    .maybeSingle();
-  const html = (data?.value as { html?: unknown } | null)?.html;
-  return typeof html === "string" && html.length > 0 ? html : null;
-}
 
 // Sert la cap table interactive (HTML autonome) avec les paramètres
 // sauvegardés injectés. ?embed=admin : paramètres modifiables (admins).
@@ -76,30 +57,15 @@ export async function GET(request: Request) {
       // Démo : le niveau 2 est piloté par le cookie signé, pas par la base.
       if (!demo.level2) return new Response("Niveau 2 requis", { status: 403 });
     } else {
-      const supabase = await createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) return new Response("Non autorisé", { status: 401 });
-
-      const { data } = await supabase
-        .from("investors")
-        .select("*")
-        .eq("id", user.id)
-        .maybeSingle();
-      const investor = data as Investor | null;
-      if (!investor || investor.status !== "approved" || !investor.level2_access) {
+      const investor = await getSessionInvestor();
+      if (!investor) return new Response("Non autorisé", { status: 401 });
+      if (investor.status !== "approved" || !investor.level2_access) {
         return new Response("Niveau 2 requis", { status: 403 });
       }
     }
   }
 
-  const { data: setting } = await createAdminClient()
-    .from("app_settings")
-    .select("value")
-    .eq("key", "captable_params")
-    .maybeSingle();
-  const params = setting?.value ?? {};
+  const params = (await getSetting("captable_params")) ?? {};
 
   // La fiche suit la langue du portail, que la page passe dans l'adresse du
   // cadre (`lang`) ; ouverte seule, elle retombe sur la langue de la personne.
@@ -108,7 +74,7 @@ export async function GET(request: Request) {
   const locale =
     embed === "admin" ? "fr" : lang === "en" || lang === "fr" ? lang : await getLocale();
 
-  let source = await loadSource();
+  let source = await loadPrivateHtml(HTML_SETTING_KEY, "captable.html");
   if (source === null) {
     return new Response("Cap table indisponible", { status: 503 });
   }

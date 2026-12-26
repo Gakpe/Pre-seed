@@ -1,4 +1,5 @@
-import { createAdminClient } from "@/lib/supabase/admin";
+import { hasDb } from "@/lib/db/client";
+import { getSetting, setSetting } from "@/lib/db/settings";
 import { getDemoSession } from "@/lib/demo";
 import { getAdminEmail } from "@/lib/admin";
 
@@ -15,20 +16,9 @@ export const DATAROOM_STATUSES: DataRoomStatus[] = [
   "closed",
 ];
 
-// Le développement local et la production partagent la même base Supabase.
-// Sans séparation, basculer la data room en local pour vérifier un écran la
-// fermerait aussi pour les vrais investisseurs.
-//
-// Le discriminant n'est pas NODE_ENV : `next build` le passe à "production"
-// en local, si bien qu'une instance locale pouvait encore écrire sur la clé
-// de production, c'est ce qui a fermé la data room le 8 septembre. VERCEL_ENV
-// n'est renseigné que par Vercel, et vaut "production" pour le seul
-// déploiement de production : les prévisualisations et le local retombent
-// donc sur la clé de développement.
-const SETTING_KEY =
-  process.env.VERCEL_ENV === "production"
-    ? "dataroom_status"
-    : "dataroom_status_dev";
+// Chaque environnement a sa base (voir db/client.ts) : fermer la data room en
+// local ne la ferme pas pour les investisseurs.
+const SETTING_KEY = "dataroom_status";
 
 function parse(value: unknown): DataRoomStatus {
   const s = (value as { status?: unknown } | null)?.status;
@@ -38,26 +28,16 @@ function parse(value: unknown): DataRoomStatus {
 // Par défaut ouverte : une erreur de lecture ne doit jamais fermer la data
 // room au nez des investisseurs.
 export async function getDataRoomStatus(): Promise<DataRoomStatus> {
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return "open";
+  if (!hasDb()) return "open";
   try {
-    const { data } = await createAdminClient()
-      .from("app_settings")
-      .select("value")
-      .eq("key", SETTING_KEY)
-      .maybeSingle();
-    return parse(data?.value);
+    return parse(await getSetting(SETTING_KEY));
   } catch {
     return "open";
   }
 }
 
 export async function setDataRoomStatus(status: DataRoomStatus): Promise<void> {
-  await createAdminClient()
-    .from("app_settings")
-    .upsert(
-      { key: SETTING_KEY, value: { status }, updated_at: new Date().toISOString() },
-      { onConflict: "key" }
-    );
+  await setSetting(SETTING_KEY, { status });
 }
 
 // Vrai quand la data room doit être refusée à l'appelant. Les admins et les

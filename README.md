@@ -1,13 +1,12 @@
 # Portail investisseurs Minah
 
-Prototype Next.js 16 (App Router) + Supabase (EU) + PostHog (EU) pour la levée
+Prototype Next.js 16 (App Router) + MongoDB (Atlas) + PostHog (EU) pour la levée
 pre-seed. Deux zones :
 
 - **Publique** (`/`) : vitrine minimale, analytics anonyme (Plausible, optionnel).
-- **Investisseurs** (`/investors`) : accès par magic link, auto-approuvé.
-  Data room à deux niveaux (le niveau 2 se débloque en manifestant un intérêt
-  pour une tranche), tracking complet de la navigation, alertes WhatsApp via
-  Yao, dashboard `/admin`.
+- **Investisseurs** (`/investors`) : accès par code reçu par email,
+  validé par l'équipe ou pré-approuvé. Data room à deux niveaux (le niveau 2 est
+  ouvert à la main), suivi de la navigation, alertes par email, `/admin`.
 
 ## Lancer en local
 
@@ -21,39 +20,26 @@ npm run dev                  # ou PORT=3100 npm run dev si 3000 est pris
 
 | Variable | Rôle |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | URL du projet (`https://<ref>.supabase.co`) |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | clé publishable |
-| `SUPABASE_SERVICE_ROLE_KEY` | clé secrète (serveur uniquement) |
+| `MONGODB_URI` | adresse du cluster, **nom de la base compris** (`…mongodb.net/preseed_dev`) |
+| `AUTH_SECRET` | signature des cookies et des codes, obligatoire en production |
+| `RESEND_API_KEY` | envoi des emails, codes de connexion compris (inutile en local) |
 | `ADMIN_EMAILS` | emails admin séparés par des virgules (accès `/admin`) |
 | `NEXT_PUBLIC_POSTHOG_KEY` / `_HOST` / `_PROJECT_URL` | PostHog EU, inactif si vide |
 | `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` | analytics publique, inactif si vide |
-| `SUPABASE_ACCESS_TOKEN` | token personnel (Management API, migrations) |
-
-Côté Supabase (dashboard → Authentication → URL Configuration) : le site URL et
-`http://localhost:<port>/auth/callback` doivent être dans les Redirect URLs.
 
 ## Base de données
 
-Schéma dans `supabase/migrations/` (ordre chronologique), documents de démo
-dans `supabase/seed.sql` (idempotent, upsert par slug). Pour appliquer sur le
-projet hébergé :
-
-```bash
-jq -n --rawfile sql <fichier.sql> '{query: $sql}' | curl -s -X POST \
-  "https://api.supabase.com/v1/projects/<ref>/database/query" \
-  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-  -H "Content-Type: application/json" -d @-
-```
-
-(ou copier-coller dans l'éditeur SQL du dashboard).
+Collections et règles d'accès dans `src/lib/db/`, outils dans `scripts/db.mjs`
+(index, export, base locale). `supabase/` est l'ancien schéma, gardé pour mémoire.
+La connexion est décrite dans [`docs/emails-auth.md`](docs/emails-auth.md).
 
 ## Gestes courants
 
-**Ajouter un document à la data room** — une ligne dans `documents` :
+**Ajouter un document à la data room** — un document dans la collection
+`documents`, `_id` = slug :
 `docsend_url` renseigné → lien DocSend ; sinon `content` (texte) → page interne
 `/investors/docs/<slug>`. `access_level` 2 = réservé après manifestation
-d'intérêt ; `visible_to_pending` = visible avant approbation. Le plus simple :
-ajouter la ligne dans `supabase/seed.sql` et le rejouer.
+d'intérêt ; `visible_to_pending` = visible avant approbation.
 
 **Bloquer / rétablir un investisseur** — `/admin` (connecté avec un email de
 `ADMIN_EMAILS`), boutons sur la liste ou la fiche. La fiche montre la timeline
@@ -62,11 +48,11 @@ complète (pages, durées, documents ouverts) et le lien replay PostHog.
 **Modifier les conditions du deal** (montants, tranches, jauge) —
 `src/lib/deal.ts`.
 
-## Yao (alertes WhatsApp)
+## Alertes
 
-Les triggers Postgres remplissent la table `notifications` (débounce inclus) ;
-Yao la poll toutes les minutes avec la clé service et envoie les messages
-pré-formatés. Contrat complet : [`docs/yao.md`](docs/yao.md).
+Le portail remplit la collection `notifications` et envoie à Julien, par email,
+les inscriptions et les intérêts. Yao ne la lit plus depuis le passage à MongoDB,
+voir [`docs/yao.md`](docs/yao.md).
 
 ## Tracking
 

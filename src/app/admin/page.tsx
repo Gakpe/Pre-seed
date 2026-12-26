@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { isOwner, requireAdmin } from "@/lib/admin";
-import { createAdminClient } from "@/lib/supabase/admin";
-import type { Investor, InvestorStats, KupandaInterest } from "@/lib/types";
+import { listLeavesSince, listStats, type EventRow } from "@/lib/db/events";
+import { listInvestors } from "@/lib/db/investors";
+import { listKupandaInterests } from "@/lib/db/requests";
+import type { KupandaInterest } from "@/lib/types";
 import { formatDuration } from "@/lib/format";
 import { buildDailyBuckets } from "@/lib/activity";
 import { approveInvestor, setInvestorStatus } from "./actions";
@@ -23,46 +25,27 @@ export default async function AdminPage() {
   await requireAdmin();
   const owner = await isOwner();
 
-  const admin = createAdminClient();
-  const since = new Date(Date.now() - 13 * 86_400_000).toISOString().slice(0, 10);
-  const [{ data }, { data: statsData }, { data: leavesData }, { data: kupandaData }] =
-    await Promise.all([
-      admin
-        .from("investors")
-        .select("*")
-        .order("last_seen_at", { ascending: false, nullsFirst: false }),
-      admin.from("investor_stats").select("*"),
-      admin
-        .from("events")
-        .select("investor_id, duration_ms, created_at")
-        .eq("type", "page_leave")
-        .gte("created_at", since),
-      admin
-        .from("kupanda_interests")
-        .select("*")
-        .order("created_at", { ascending: false }),
-    ]);
-  const investors = (data ?? []) as Investor[];
-  const stats = new Map(
-    ((statsData ?? []) as InvestorStats[]).map((s) => [s.investor_id, s])
-  );
+  // Du début de la journée : l'histogramme compte 14 jours pleins.
+  const since = new Date(Date.now() - 13 * 86_400_000);
+  since.setUTCHours(0, 0, 0, 0);
+  const [investors, statsRows, leaves, kupandaRows] = await Promise.all([
+    listInvestors(),
+    listStats(),
+    listLeavesSince(since),
+    listKupandaInterests(),
+  ]);
+  const stats = new Map(statsRows.map((s) => [s.investor_id, s]));
   // Dernier intérêt Kupanda par investisseur : la liste arrive triée, la
   // première ligne rencontrée est la plus récente.
   const kupandaByInvestor = new Map<string, KupandaInterest>();
-  for (const k of (kupandaData ?? []) as KupandaInterest[]) {
+  for (const k of kupandaRows) {
     if (!kupandaByInvestor.has(k.investor_id)) kupandaByInvestor.set(k.investor_id, k);
   }
 
   // Minutes par jour (14 j) par investisseur, pour les mini-histogrammes
-  const leavesByInvestor = new Map<
-    string,
-    { created_at: string; duration_ms: number | null }[]
-  >();
-  for (const l of (leavesData ?? []) as {
-    investor_id: string;
-    created_at: string;
-    duration_ms: number | null;
-  }[]) {
+  const leavesByInvestor = new Map<string, EventRow[]>();
+  for (const l of leaves) {
+    if (!l.investor_id) continue;
     const list = leavesByInvestor.get(l.investor_id) ?? [];
     list.push(l);
     leavesByInvestor.set(l.investor_id, list);

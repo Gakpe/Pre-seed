@@ -2,7 +2,7 @@
 // paquet .context/vision-technique-handoff). Source unique partagée avec l'admin Minah :
 // toute modification de fond se fait des deux côtés.
 // src/lib/roadmap/types.ts
-// Modèle de la roadmap technique (phase A : source unique en code, Supabase en phase B).
+// Modèle de la roadmap technique (phase A : source unique en code, base en phase B).
 // Règle d'or : un objectif est saisi une fois, avec des champs internes et des champs
 // publics ; la vue investisseurs ne lit que les champs publics (voir public.ts).
 //

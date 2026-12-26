@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { ensureInvestor } from "@/lib/investors";
+import { getSessionInvestor } from "@/lib/auth/session";
+import { allDocuments, documentsFor } from "@/lib/db/documents";
 import { dealFor } from "@/lib/deal";
 import { getLocale } from "@/lib/i18n-server";
 import { docFields, t } from "@/lib/i18n";
@@ -51,50 +50,16 @@ export async function generateMetadata() {
 export default async function InvestorHomePage() {
   const locale = await getLocale();
 
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL) {
-    return (
-      <Main>
-        <p className="text-sm text-neutral-500">
-          Supabase n&apos;est pas encore configuré (NEXT_PUBLIC_SUPABASE_URL
-          manquant dans .env.local).
-        </p>
-      </Main>
-    );
-  }
-
   const deal = dealFor(locale);
   const demo = await getDemoSession();
 
-  let investor: Investor | null;
+  let investor: Investor;
   if (demo) {
     investor = demoInvestor(demo);
   } else {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) redirect("/investors");
-
-    const { data } = await supabase
-      .from("investors")
-      .select("*")
-      .eq("id", user.id)
-      .maybeSingle();
-    investor = (data as Investor | null) ?? (await ensureInvestor(user));
-  }
-
-  if (!investor) {
-    return (
-      <Main>
-        <p className="text-sm text-neutral-600">
-          {t(locale, "home.profileError")}{" "}
-          <a href="mailto:contact@minah.io" className="underline">
-            contact@minah.io
-          </a>
-          .
-        </p>
-      </Main>
-    );
+    const connected = await getSessionInvestor();
+    if (!connected) redirect("/investors");
+    investor = connected;
   }
 
   if (investor.status === "blocked") {
@@ -120,44 +85,39 @@ export default async function InvestorHomePage() {
   const onboardingEmail = demo ? demo.onboarding : investor.email;
   const onboarding = onboardingEmail ? await getOnboarding(onboardingEmail) : null;
 
-  // En démo il n'y a pas de session Supabase : on lit via le service role en
-  // rejouant nous-mêmes le filtrage de niveau que ferait la RLS, ouvertures
-  // de l'onboarding comprises.
-  let documents: DocumentRow[] | null = null;
+  // Un investisseur ne reçoit que ce que canRead() lui ouvre. En démo il n'y a
+  // pas de compte : on rejoue le filtrage de niveau, ouvertures de l'onboarding
+  // comprises.
+  const unlocked = onboarding?.unlocked_slugs ?? [];
+  let documents: DocumentRow[];
   if (demo) {
-    const { data } = await createAdminClient()
-      .from("documents")
-      .select("*")
-      .order("sort_order");
-    const unlocked = new Set(onboarding?.unlocked_slugs ?? []);
+    const all = await allDocuments();
     // Brouillons : listés en démo seulement, au niveau qui est le leur.
     const drafts = DRAFT_DOCS.map(draftRow).filter(
-      (d) => !(data ?? []).some((row) => row.slug === d.slug)
+      (d) => !all.some((row) => row.slug === d.slug)
     );
-    documents = ([...((data ?? []) as DocumentRow[]), ...drafts] as DocumentRow[])
-      .filter((d) => d.access_level <= (demo.level2 ? 2 : 1) || unlocked.has(d.slug))
-      .sort((a, b) => a.sort_order - b.sort_order);
+    documents = ([...all, ...drafts] as DocumentRow[]).filter(
+      (d) => d.access_level <= (demo.level2 ? 2 : 1) || unlocked.includes(d.slug)
+    );
   } else {
-    const supabase = await createClient();
-    const { data } = await supabase
-      .from("documents")
-      .select("*")
-      .order("sort_order");
     // Brouillons ouverts à cette personne par son onboarding : absents de la
-    // base, la RLS ne les renvoie pas ; on les ajoute ici.
-    const mine = new Set(onboarding?.unlocked_slugs ?? []);
-    const drafts = DRAFT_DOCS.filter((d) => mine.has(d.slug)).map(draftRow) as DocumentRow[];
-    documents = [...((data ?? []) as DocumentRow[]), ...drafts].sort((a, b) => a.sort_order - b.sort_order);
+    // base, on les ajoute ici. L'ouverture ne vaut que pour un compte validé.
+    const drafts =
+      investor.status === "approved"
+        ? DRAFT_DOCS.filter((d) => unlocked.includes(d.slug)).map(draftRow)
+        : [];
+    documents = [...(await documentsFor(investor, unlocked)), ...drafts] as DocumentRow[];
   }
+  documents.sort((a, b) => a.sort_order - b.sort_order);
   // Brouillons « rien que pour vous » : ouverts par l'onboarding, hors démo
   // comme en démo.
   const justForYou = DRAFT_DOCS.filter((d) => onboarding?.unlocked_slugs.includes(d.slug)).map((d) => d.slug);
-  const docs = (documents ?? []).filter(
+  const docs = documents.filter(
     (d) => !RETIRED_SLUGS.has(d.slug) && (demo || !DRAFT_SLUGS.has(d.slug) || justForYou.includes(d.slug))
   );
   const level2Unlocked = investor.level2_access;
   // Les fiches que l'onboarding ouvre au-dessus du niveau de la personne
-  // arrivent déjà par la RLS ; on les range avec le niveau 1, qui est le sien.
+  // sont déjà dans `docs` ; on les range avec le niveau 1, qui est le sien.
   const openedForYou = new Set(level2Unlocked ? [] : (onboarding?.unlocked_slugs ?? []));
   const level1 = docs.filter(
     (d) => d.access_level === 1 || openedForYou.has(d.slug)
@@ -192,19 +152,27 @@ export default async function InvestorHomePage() {
     category: string;
     category_en: string | null;
   }[] = [];
-  if (!level2Unlocked && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    const { data: locked } = await createAdminClient()
-      .from("documents")
-      .select("slug, title, title_en, category, category_en, sort_order")
-      .eq("access_level", 2)
-      .order("sort_order");
-    lockedTitles = (locked ?? []).filter(
-      (d) => !openedForYou.has(d.slug) && !RETIRED_SLUGS.has(d.slug) && !DRAFT_SLUGS.has(d.slug)
-    );
+  if (!level2Unlocked) {
+    // Les titres seuls : un lien DocSend de niveau 2 ne part pas avec eux.
+    lockedTitles = (await allDocuments())
+      .filter(
+        (d) =>
+          d.access_level === 2 &&
+          !openedForYou.has(d.slug) &&
+          !RETIRED_SLUGS.has(d.slug) &&
+          !DRAFT_SLUGS.has(d.slug)
+      )
+      .map(({ slug, title, title_en, category, category_en }) => ({
+        slug,
+        title,
+        title_en,
+        category,
+        category_en,
+      }));
   }
 
   // En attente de validation : aucun document, pas même la liste des titres.
-  // La RLS le garantit déjà en base, on ne s'en remet pas au seul affichage.
+  // canRead() le garantit déjà, on ne s'en remet pas au seul affichage.
   //
   // L'écran dit aussi pourquoi cette étape existe. Un accès retenu sans raison
   // se lit comme une lenteur ; expliqué, il se lit comme une précaution, et

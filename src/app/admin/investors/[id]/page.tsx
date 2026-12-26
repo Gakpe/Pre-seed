@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isOwner, requireAdmin } from "@/lib/admin";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { listEvents, listStats, type EventRow } from "@/lib/db/events";
+import { getInvestor } from "@/lib/db/investors";
+import { listNotes } from "@/lib/db/notes";
+import { listKupandaInterests } from "@/lib/db/requests";
 import { formatDuration } from "@/lib/format";
 import {
   buildDailyBuckets,
   buildVisitRhythm,
   formatGap,
 } from "@/lib/activity";
-import type { Investor, InvestorNote, InvestorStats } from "@/lib/types";
+import type { InvestorNote } from "@/lib/types";
 import {
   addInvestorNote,
   approveInvestor,
@@ -18,17 +21,6 @@ import {
 import { Level2Toggle } from "../../level2-toggle";
 import { StatusBadge } from "../../status-badge";
 import { ActivityHistogram } from "../../activity-histogram";
-
-type EventRow = {
-  id: number;
-  session_id: string | null;
-  type: string;
-  path: string | null;
-  label: string | null;
-  duration_ms: number | null;
-  scroll_depth: number | null;
-  created_at: string;
-};
 
 const dateFmt = new Intl.DateTimeFormat("fr-FR", {
   weekday: "short",
@@ -65,67 +57,18 @@ export default async function InvestorDetailPage({
   const owner = await isOwner();
   const { id } = await params;
 
-  const admin = createAdminClient();
-  const [
-    { data },
-    { data: statsData },
-    { data: eventsData },
-    { data: leaves },
-    { data: clicks },
-    { data: sessionRows },
-    { data: noteRows },
-    { data: kupandaRow },
-  ] = await Promise.all([
-      admin.from("investors").select("*").eq("id", id).maybeSingle(),
-      admin.from("investor_stats").select("*").eq("investor_id", id).maybeSingle(),
-      admin
-        .from("events")
-        .select(
-          "id, session_id, type, path, label, duration_ms, scroll_depth, created_at"
-        )
-        .eq("investor_id", id)
-        .order("id", { ascending: false })
-        .limit(200),
-      admin
-        .from("events")
-        .select("path, duration_ms, created_at")
-        .eq("investor_id", id)
-        .eq("type", "page_leave"),
-      admin
-        .from("events")
-        .select("label, created_at")
-        .eq("investor_id", id)
-        .eq("type", "docsend_click"),
-      // Rythme de visite : toutes les sessions, sans la limite de la timeline.
-      admin
-        .from("events")
-        .select("session_id, created_at")
-        .eq("investor_id", id)
-        .order("created_at"),
-      admin
-        .from("investor_notes")
-        .select("*")
-        .eq("investor_id", id)
-        .order("created_at", { ascending: false }),
-      admin
-        .from("kupanda_interests")
-        .select("tranche, created_at")
-        .eq("investor_id", id)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-    ]);
-
-  const investor = data as Investor | null;
+  const investor = await getInvestor(id);
   if (!investor) notFound();
-  const stats = statsData as InvestorStats | null;
-  const events = (eventsData ?? []) as EventRow[];
-
-  const leaveRows = (leaves ?? []) as {
-    path: string | null;
-    duration_ms: number | null;
-    created_at: string;
-  }[];
+  // Tout l'historique : le rythme et les temps se calculent sans limite, seule
+  // la timeline s'arrête aux 200 derniers.
+  const [[stats], allEvents, notes, [kupandaInterest]] = await Promise.all([
+    listStats(id),
+    listEvents(id),
+    listNotes(id),
+    listKupandaInterests(id),
+  ]);
+  const events = allEvents.slice(0, 200);
+  const leaveRows = allEvents.filter((e) => e.type === "page_leave");
 
   // Temps cumulé par page, trié décroissant
   const byPage = new Map<string, number>();
@@ -136,13 +79,9 @@ export default async function InvestorDetailPage({
   const dailyBuckets = buildDailyBuckets(
     leaveRows,
     30,
-    (clicks ?? []) as { label: string | null; created_at: string }[]
+    allEvents.filter((e) => e.type === "docsend_click")
   );
-  const rhythm = buildVisitRhythm(
-    (sessionRows ?? []) as { session_id: string | null; created_at: string }[]
-  );
-  const notes = (noteRows ?? []) as InvestorNote[];
-  const kupandaInterest = kupandaRow as { tranche: string; created_at: string } | null;
+  const rhythm = buildVisitRhythm(allEvents);
   const remarks = notes.filter((n) => n.kind === "note");
   const fomos = notes.filter((n) => n.kind === "fomo");
 

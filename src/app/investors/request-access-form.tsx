@@ -1,15 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { track } from "@/lib/tracking";
+import { CODE_LENGTH } from "@/lib/auth/code-length";
+import { getSessionId } from "@/lib/tracking";
 import { t, type Locale } from "@/lib/i18n";
 
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:focus:border-neutral-400";
 
-// Longueur du code envoyé par Supabase Auth (config `mailer_otp_length`).
-const OTP_LENGTH = 8;
+const post = (url: string, body: Record<string, unknown>) =>
+  fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => null);
 
 type Mode = "new" | "returning";
 type Step = "form" | "code";
@@ -35,45 +39,27 @@ export function RequestAccessForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const callbackUrl = () =>
-    `${window.location.origin}/auth/callback?next=${encodeURIComponent(destination)}`;
-
   async function sendCode(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError(null);
 
-    const supabase = createClient();
-    const { error } =
-      mode === "new"
-        ? await supabase.auth.signInWithOtp({
-            email: email.trim(),
-            options: {
-              emailRedirectTo: callbackUrl(),
-              data: {
-                full_name: `${firstName.trim()} ${lastName.trim()}`.trim(),
-                first_name: firstName.trim(),
-                last_name: lastName.trim(),
-                entity: entity.trim(),
-                ref: refCode ?? undefined,
-              },
-            },
-          })
-        : await supabase.auth.signInWithOtp({
-            email: email.trim(),
-            options: { shouldCreateUser: false, emailRedirectTo: callbackUrl() },
-          });
+    const res = await post("/api/auth/code", {
+      mode,
+      email: email.trim(),
+      locale,
+      ...(mode === "new" && {
+        full_name: `${firstName.trim()} ${lastName.trim()}`.trim(),
+        entity: entity.trim(),
+        ref: refCode,
+      }),
+    });
 
     setBusy(false);
-    if (error) {
-      if (/signup|not allowed|not found/i.test(error.message)) {
-        setError(t(locale, "auth.unknownEmail"));
-      } else {
-        setError(`${t(locale, "auth.sendFailed")} ${error.message}`);
-      }
-    } else {
-      setStep("code");
-    }
+    if (res?.ok) setStep("code");
+    else if (res?.status === 404) setError(t(locale, "auth.unknownEmail"));
+    else if (res?.status === 429) setError(t(locale, "auth.tooMany"));
+    else setError(t(locale, "auth.sendFailed"));
   }
 
   async function verifyCode(event: React.FormEvent<HTMLFormElement>) {
@@ -81,20 +67,18 @@ export function RequestAccessForm({
     setBusy(true);
     setError(null);
 
-    const supabase = createClient();
-    const { error } = await supabase.auth.verifyOtp({
+    const res = await post("/api/auth/verify", {
       email: email.trim(),
-      token: code.trim(),
-      type: "email",
+      code: code.trim(),
+      session_id: getSessionId(),
     });
 
-    if (error) {
+    if (!res?.ok) {
       setBusy(false);
       setError(t(locale, "auth.codeInvalid"));
       return;
     }
 
-    track({ type: "login", path: "/investors" });
     // Le code est validé : c'est le moment d'entrée, la cinématique se joue
     // sur la page d'arrivée (cf. splash.tsx).
     window.sessionStorage.setItem("minah_splash_pending", "1");
@@ -108,7 +92,7 @@ export function RequestAccessForm({
           <p className="font-medium">{t(locale, "auth.codeSent")}</p>
           <p className="mt-1 text-neutral-600 dark:text-neutral-400">
             {t(locale, "auth.codeSentDetail", {
-              n: OTP_LENGTH,
+              n: CODE_LENGTH,
               email: email.trim(),
             })}
           </p>
@@ -121,8 +105,8 @@ export function RequestAccessForm({
             id="code"
             inputMode="numeric"
             autoComplete="one-time-code"
-            maxLength={OTP_LENGTH}
-            placeholder={"0".repeat(OTP_LENGTH)}
+            maxLength={CODE_LENGTH}
+            placeholder={"0".repeat(CODE_LENGTH)}
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -134,7 +118,7 @@ export function RequestAccessForm({
         )}
         <button
           type="submit"
-          disabled={busy || code.trim().length < OTP_LENGTH}
+          disabled={busy || code.trim().length < CODE_LENGTH}
           className="w-full rounded-md bg-marsala py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-80 disabled:opacity-50"
         >
           {busy ? t(locale, "auth.codeVerifying") : t(locale, "auth.codeSubmit")}

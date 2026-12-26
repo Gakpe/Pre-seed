@@ -1,5 +1,5 @@
-// Envoi d'emails applicatifs via l'API Resend. Les codes d'accès, eux, partent
-// de Supabase Auth qui utilise Resend en SMTP, voir docs/emails-auth.md.
+// Tous les emails du portail partent d'ici, par l'API Resend : codes d'accès
+// (auth/codes.ts), validation, réouverture, alertes, questions.
 const ENDPOINT = "https://api.resend.com/emails/batch";
 const FROM = "Minah <access@minah.io>";
 const BATCH = 100;
@@ -11,6 +11,11 @@ export type Mail = { to: string; subject: string; html: string };
 export async function sendBatch(
   mails: Mail[]
 ): Promise<{ sent: number; failed: number }> {
+  // En local rien ne part : on ne teste pas sur de vraies adresses.
+  if (process.env.NODE_ENV === "development") {
+    for (const m of mails) console.log(`email non envoyé (local) : ${m.to}, « ${m.subject} »`);
+    return { sent: mails.length, failed: 0 };
+  }
   const key = process.env.RESEND_API_KEY;
   if (!key || mails.length === 0) return { sent: 0, failed: mails.length };
 

@@ -1,9 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { updateSession } from "@/lib/supabase/proxy";
 
-const SESSION_PATHS = ["/investors", "/admin"];
+// Les cookies qui ouvrent l'espace investisseurs : session, démonstration, admin.
+// Le proxy constate leur présence, sans plus : chaque page vérifie le jeton ou la
+// signature (getSessionInvestor, getDemoSession, getAdminEmail). Un cookie forgé
+// passe ici mais n'ouvre rien, et retombe sur la redirection côté page. /admin
+// gère sa propre connexion, voir requireAdmin().
+const ENTRY_COOKIES = ["minah_session", "minah_demo", "minah_admin"];
 
-export async function proxy(request: NextRequest) {
+export function proxy(request: NextRequest) {
   // Heroku termine le TLS et parle en clair au dyno : le seul indice du
   // protocole d'origine est x-forwarded-proto. Les cookies de session sont
   // `secure`, une visite en http ne peut donc pas se connecter. On renvoie
@@ -20,8 +24,15 @@ export async function proxy(request: NextRequest) {
   }
 
   const path = request.nextUrl.pathname;
-  if (SESSION_PATHS.some((p) => path === p || path.startsWith(`${p}/`))) {
-    return await updateSession(request);
+  if (
+    path.startsWith("/investors/") &&
+    !ENTRY_COOKIES.some((name) => request.cookies.has(name))
+  ) {
+    const login = request.nextUrl.clone();
+    login.pathname = "/investors";
+    // Mémorise la destination pour y revenir après la saisie du code.
+    login.search = `?next=${encodeURIComponent(path)}`;
+    return NextResponse.redirect(login);
   }
   return NextResponse.next();
 }

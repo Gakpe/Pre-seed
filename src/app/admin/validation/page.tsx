@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { listStats } from "@/lib/db/events";
+import { listPendingInvestors } from "@/lib/db/investors";
 import { requireAdmin } from "@/lib/admin";
 import { formatDuration } from "@/lib/format";
-import type { Investor } from "@/lib/types";
 import { approveInvestor, setInvestorStatus } from "../actions";
 
 // File de validation : les comptes qui attendent une décision, et rien d'autre.
@@ -20,20 +20,8 @@ const dateFmt = new Intl.DateTimeFormat("fr-FR", {
 export default async function ValidationPage() {
   await requireAdmin();
 
-  const admin = createAdminClient();
-  const [{ data }, { data: statsData }] = await Promise.all([
-    admin
-      .from("investors")
-      .select("*")
-      .eq("status", "pending")
-      .order("created_at", { ascending: true }),
-    admin.from("investor_stats").select("investor_id, total_duration_ms"),
-  ]);
-
-  const pending = (data ?? []) as Investor[];
-  const seen = new Map(
-    (statsData ?? []).map((s) => [s.investor_id, s.total_duration_ms])
-  );
+  const [pending, stats] = await Promise.all([listPendingInvestors(), listStats()]);
+  const seen = new Map(stats.map((s) => [s.investor_id, s.total_duration_ms]));
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">

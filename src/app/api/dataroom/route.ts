@@ -1,6 +1,6 @@
 import { getAdminEmail } from "@/lib/admin";
 import { requestOrigin } from "@/lib/request-origin";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { listInvestors } from "@/lib/db/investors";
 import { sendBatch, type Mail } from "@/lib/email";
 import {
   DATAROOM_STATUSES,
@@ -51,15 +51,11 @@ export async function POST(request: Request) {
   // transition où on a promis un email aux investisseurs.
   let emailed = 0;
   if (current === "maintenance" && next === "open") {
-    const { data } = await createAdminClient()
-      .from("investors")
-      .select("email")
-      .eq("status", "approved");
+    const investors = await listInvestors();
     const origin = requestOrigin(request);
-    const mails = (data ?? [])
-      .map((i) => i.email as string | null)
-      .filter((e): e is string => !!e)
-      .map((e) => reopenMail(e, origin));
+    const mails = investors
+      .filter((i) => i.status === "approved")
+      .map((i) => reopenMail(i.email, origin));
     emailed = (await sendBatch(mails)).sent;
   }
 
