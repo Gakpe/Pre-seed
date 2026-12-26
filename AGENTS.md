@@ -39,7 +39,8 @@ de `getSessionInvestor()`, jamais d'un identifiant reçu du navigateur. Une vale
 reçue du navigateur est vérifiée comme texte avant d'entrer dans une requête : un
 objet y deviendrait un opérateur.
 
-Connexion par code email, investisseurs et admins : `docs/emails-auth.md`.
+Connexion (code par email, mot de passe pour l'admin) : `docs/emails-auth.md`.
+Ce que lit et écrit Yao passe par `/api/yao` : `docs/yao.md`.
 
 # Projets Supabase interdits
 

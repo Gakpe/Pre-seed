@@ -128,11 +128,13 @@ export async function approvePending(id: string): Promise<Investor | null> {
   return d ? toInvestor(d) : null;
 }
 
-export async function approvePendingByEmail(emails: string[]): Promise<void> {
-  await (await investors()).updateMany(
-    { email: { $in: emails }, status: "pending" },
-    { $set: { status: "approved" } }
-  );
+/** Valide les comptes en attente à ces adresses, et rend celles qui l'étaient. */
+export async function approvePendingByEmail(emails: string[]): Promise<string[]> {
+  const col = await investors();
+  const filter = { email: { $in: emails }, status: "pending" as const };
+  const pending = await col.find(filter, { projection: { email: 1 } }).toArray();
+  if (pending.length) await col.updateMany(filter, { $set: { status: "approved" } });
+  return pending.map((i) => i.email);
 }
 
 export async function setLevel2(id: string, granted: boolean): Promise<void> {

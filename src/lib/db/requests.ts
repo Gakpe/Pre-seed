@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import type { Investor, KupandaInterest } from "@/lib/types";
-import { collection, iso } from "./client";
+import { collection, iso, isoOrNull } from "./client";
 import { investorLabel, queueNotification } from "./notifications";
 
 // Ce que les investisseurs adressent à l'équipe : questions et intérêts Kupanda.
@@ -36,6 +36,20 @@ export async function addQuestions(investor: Investor, bodies: string[]): Promis
   }
 }
 
+/** De la plus récente à la plus ancienne ; d'une seule personne si `investorId` est donné. */
+export async function listQuestions(investorId?: string) {
+  const rows = await (await collection<QuestionDoc>("questions"))
+    .find(investorId === undefined ? {} : { investor_id: String(investorId) })
+    .sort({ created_at: -1 })
+    .toArray();
+  return rows.map(({ _id, created_at, answered_at, ...q }) => ({
+    id: _id,
+    ...q,
+    created_at: iso(created_at),
+    answered_at: isoOrNull(answered_at),
+  }));
+}
+
 export async function addKupandaInterest(investor: Investor, tranche: string): Promise<void> {
   const _id = randomUUID();
   await (await kupandaInterests()).insertOne({
@@ -55,7 +69,7 @@ export async function addKupandaInterest(investor: Investor, tranche: string): P
 /** Du plus récent au plus ancien ; d'une seule personne si `investorId` est donné. */
 export async function listKupandaInterests(investorId?: string): Promise<KupandaInterest[]> {
   const rows = await (await kupandaInterests())
-    .find(investorId ? { investor_id: String(investorId) } : {})
+    .find(investorId === undefined ? {} : { investor_id: String(investorId) })
     .sort({ created_at: -1 })
     .toArray();
   return rows.map(({ _id, created_at, ...k }) => ({ id: _id, ...k, created_at: iso(created_at) }));

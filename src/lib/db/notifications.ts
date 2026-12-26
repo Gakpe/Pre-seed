@@ -1,15 +1,10 @@
 import { randomUUID } from "crypto";
-import { after } from "next/server";
-import { sendBatch } from "@/lib/email";
-import { SITE_URL } from "@/lib/site";
 import type { Investor } from "@/lib/types";
-import { collection } from "./client";
+import { collection, iso } from "./client";
 
-// Alertes de l'équipe. Elles étaient posées par des déclencheurs Postgres et
-// relevées par le worker de Yao ; le portail les écrit désormais lui-même, dans
-// la même forme (`processed_at` compris, si le worker revient les lire), et
-// envoie par email celles qui appellent un geste. Les questions ont leur propre
-// email, voir question-mail.ts.
+// File des alertes de l'équipe. Le worker de Yao la relève par /api/yao et les
+// poste sur Telegram et Slack (docs/yao.md). Les questions partent en plus par
+// email aux fondateurs, voir question-mail.ts.
 
 export type NotificationKind =
   | "signup"
@@ -33,16 +28,9 @@ type NotificationDoc = {
 
 // Alertes « bavardes » : une seule par investisseur toutes les 30 minutes.
 const CHATTY: NotificationKind[] = ["first_login", "long_session", "return_visit"];
-const EMAILED = new Set<NotificationKind>(["signup", "interest", "kupanda_interest"]);
-// Les alertes partent à Julien seul, comme sur Telegram.
-const RECIPIENT = "jgakpe@minah.io";
-
 export function investorLabel(i: Pick<Investor, "full_name" | "email" | "entity">): string {
   return (i.full_name ?? i.email) + (i.entity ? ` (${i.entity})` : "");
 }
-
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // Ne lève jamais : une alerte ratée ne doit pas casser le geste qui la cause.
 export async function queueNotification(
@@ -73,21 +61,6 @@ export async function queueNotification(
       created_at: new Date(),
       processed_at: null,
     });
-    if (!EMAILED.has(kind)) return;
-    after(async () => {
-      const page =
-        kind === "signup" && investor.status === "pending"
-          ? `${SITE_URL}/admin/validation`
-          : `${SITE_URL}/admin/investors/${investor.id}`;
-      const { failed } = await sendBatch([
-        {
-          to: RECIPIENT,
-          subject: message.slice(0, 200),
-          html: `<p>${escapeHtml(message)}</p><p>${escapeHtml(investor.email)}</p><p><a href="${page}">Ouvrir dans l'admin</a></p>`,
-        },
-      ]);
-      if (failed) console.error(`alerte ${kind} : email en échec`);
-    });
   } catch (e) {
     console.error("notification :", e instanceof Error ? e.message : e);
   }
@@ -101,4 +74,28 @@ export async function longSessionAlreadyNotified(sessionId: string): Promise<boo
       { projection: { _id: 1 } }
     )
   );
+}
+
+/** Les alertes que Yao n'a pas encore postées, de la plus ancienne à la plus récente. */
+export async function listUnprocessed(limit: number) {
+  const rows = await (await collection<NotificationDoc>("notifications"))
+    .find({ processed_at: null })
+    .sort({ created_at: 1 })
+    .limit(limit)
+    .toArray();
+  return rows.map(({ _id, created_at, kind, message, payload, investor_id }) => ({
+    id: _id,
+    kind,
+    message,
+    payload,
+    investor_id,
+    created_at: iso(created_at),
+  }));
+}
+
+export async function markProcessed(id: string): Promise<boolean> {
+  const { matchedCount } = await (
+    await collection<NotificationDoc>("notifications")
+  ).updateOne({ _id: id }, { $set: { processed_at: new Date() } });
+  return matchedCount === 1;
 }

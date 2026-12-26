@@ -11,8 +11,10 @@ const ERRORS: Record<number, string> = {
   502: "L'envoi du code a échoué. Réessayez.",
 };
 
-export function LoginForm() {
+// `withPassword` : mot de passe partagé, sur un seul écran. Sinon, code par email.
+export function LoginForm({ withPassword }: { withPassword: boolean }) {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
@@ -25,16 +27,24 @@ export function LoginForm() {
     const res = await fetch("/api/admin-login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(step === "email" ? { email } : { email, code }),
+      body: JSON.stringify(
+        withPassword ? { email, password } : step === "email" ? { email } : { email, code }
+      ),
     }).catch(() => null);
-    if (res?.ok && step === "code") {
+    if (res?.ok && (withPassword || step === "code")) {
       window.location.href = "/admin";
       return;
     }
     setBusy(false);
     if (res?.ok) setStep("code");
     else if (res?.status === 401) {
-      setError(step === "email" ? "Email non autorisé." : "Code invalide ou expiré.");
+      setError(
+        withPassword
+          ? "Email non autorisé ou mot de passe incorrect."
+          : step === "email"
+            ? "Email non autorisé."
+            : "Code invalide ou expiré."
+      );
     } else setError(ERRORS[res?.status ?? 0] ?? "Connexion impossible. Réessayez.");
   }
 
@@ -44,7 +54,9 @@ export function LoginForm() {
       <img src="/brand/logo.png" alt="Minah" className="h-6 w-auto self-start" />
       <h1 className="mt-6 text-xl font-semibold tracking-tight">Admin</h1>
       <p className="mt-1 text-sm text-neutral-500">
-        {step === "email"
+        {withPassword
+          ? "Accès réservé à l'équipe Minah."
+          : step === "email"
           ? "Accès réservé à l'équipe Minah. Un code vous est envoyé par email."
           : `Code à ${CODE_LENGTH} chiffres envoyé à ${email}.`}
       </p>
@@ -82,13 +94,29 @@ export function LoginForm() {
             />
           </div>
         )}
+        {withPassword && (
+          <div>
+            <label htmlFor="password" className="mb-1 block text-sm font-medium">
+              Mot de passe
+            </label>
+            <input
+              id="password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={inputClass}
+              autoComplete="current-password"
+            />
+          </div>
+        )}
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button
           type="submit"
           disabled={busy}
           className="w-full rounded-md bg-marsala py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
         >
-          {step === "email"
+          {step === "email" && !withPassword
             ? busy
               ? "Envoi…"
               : "Recevoir le code"

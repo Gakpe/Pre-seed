@@ -6,7 +6,7 @@ pre-seed. Deux zones :
 - **Publique** (`/`) : vitrine minimale, analytics anonyme (Plausible, optionnel).
 - **Investisseurs** (`/investors`) : accès par code reçu par email,
   validé par l'équipe ou pré-approuvé. Data room à deux niveaux (le niveau 2 est
-  ouvert à la main), suivi de la navigation, alertes par email, `/admin`.
+  ouvert à la main), suivi de la navigation, alertes par Yao, `/admin`.
 
 ## Lancer en local
 
@@ -23,6 +23,8 @@ npm run dev                  # ou PORT=3100 npm run dev si 3000 est pris
 | `MONGODB_URI` | adresse du cluster, **nom de la base compris** (`…mongodb.net/preseed_dev`) |
 | `AUTH_SECRET` | signature des cookies et des codes, obligatoire en production |
 | `RESEND_API_KEY` | envoi des emails, codes de connexion compris (inutile en local) |
+| `YAO_TOKEN` | jeton de Yao sur `/api/yao`, l'API est fermée s'il manque |
+| `ADMIN_PASSWORD` | mot de passe partagé de `/admin` ; absent, l'admin s'ouvre par code email |
 | `ADMIN_EMAILS` | emails admin séparés par des virgules (accès `/admin`) |
 | `NEXT_PUBLIC_POSTHOG_KEY` / `_HOST` / `_PROJECT_URL` | PostHog EU, inactif si vide |
 | `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` | analytics publique, inactif si vide |
@@ -50,9 +52,8 @@ complète (pages, durées, documents ouverts) et le lien replay PostHog.
 
 ## Alertes
 
-Le portail remplit la collection `notifications` et envoie à Julien, par email,
-les inscriptions et les intérêts. Yao ne la lit plus depuis le passage à MongoDB,
-voir [`docs/yao.md`](docs/yao.md).
+Le portail remplit la collection `notifications` ; Yao la relève par `/api/yao` et
+poste sur Telegram et Slack, voir [`docs/yao.md`](docs/yao.md).
 
 ## Tracking
 

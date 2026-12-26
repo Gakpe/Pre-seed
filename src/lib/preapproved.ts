@@ -60,17 +60,35 @@ export async function listPreapproved(): Promise<Preapproved[]> {
   }));
 }
 
+export type PreapprovedResult = {
+  added: string[];
+  already: string[];
+  /** Retirées à la main : la synchronisation ne les remet pas. */
+  skipped: string[];
+  /** Comptes qui attendaient, et que l'ajout vient d'ouvrir. */
+  opened: string[];
+};
+
 // Une adresse déjà présente garde sa ligne. Les comptes en attente à l'une de
 // ces adresses sont validés dans la foulée.
 export async function addPreapproved(
   emails: string[],
   note: string | null,
   source: PreapprovedSource = "admin"
-): Promise<void> {
-  if (emails.length === 0) return;
+): Promise<PreapprovedResult> {
+  if (emails.length === 0) return { added: [], already: [], skipped: [], opened: [] };
+  const removed = await preapprovedRemoved();
+  let skipped: string[] = [];
+  if (source === "minah_os") {
+    skipped = (await removed.find({ _id: { $in: emails } }).toArray()).map((r) => r._id);
+  } else {
+    await removed.deleteMany({ _id: { $in: emails } });
+  }
+  const kept = emails.filter((e) => !skipped.includes(e));
+  if (kept.length === 0) return { added: [], already: [], skipped, opened: [] };
   const created_at = new Date();
-  await (await preapproved()).bulkWrite(
-    emails.map((email) => ({
+  const { upsertedIds } = await (await preapproved()).bulkWrite(
+    kept.map((email) => ({
       updateOne: {
         filter: { _id: email },
         update: { $setOnInsert: { source, note, created_at, level2_access: false } },
@@ -78,17 +96,31 @@ export async function addPreapproved(
       },
     }))
   );
-  await (await preapprovedRemoved()).deleteMany({ _id: { $in: emails } });
-  await approvePendingByEmail(emails);
+  const added = new Set(Object.values(upsertedIds) as string[]);
+  return {
+    added: kept.filter((e) => added.has(e)),
+    already: kept.filter((e) => !added.has(e)),
+    skipped,
+    opened: await approvePendingByEmail(kept),
+  };
 }
 
-export async function removePreapproved(email: string): Promise<void> {
+export async function listRemoved(): Promise<string[]> {
+  return (await (await preapprovedRemoved()).find().sort({ _id: 1 }).toArray()).map((r) => r._id);
+}
+
+/** Vrai si l'adresse était dans la liste. Ne ferme aucun compte déjà validé. */
+export async function removePreapproved(
+  email: string,
+  by: "admin" | "yao" = "admin"
+): Promise<boolean> {
   const _id = normalizeEmail(email);
-  await (await preapproved()).deleteOne({ _id });
+  const { deletedCount } = await (await preapproved()).deleteOne({ _id });
   // Garde la trace du retrait : un ajout en lot ne doit pas la ramener.
   await (await preapprovedRemoved()).updateOne(
     { _id },
-    { $set: { removed_by: "admin", removed_at: new Date() } },
+    { $set: { removed_by: by, removed_at: new Date() } },
     { upsert: true }
   );
+  return deletedCount === 1;
 }
